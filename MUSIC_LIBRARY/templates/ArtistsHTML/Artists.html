@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RedBeats - Artists</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <!-- Navigation / Buttons -->
+    <div class="card nav-card artist-nav">
+        <a href="{{ url_for('dashboard') }}">Home</a>
+        <a href="#">Tracks</a>
+        <a href="#">Albums</a>
+        <a href="#">Playlists</a>
+    </div>
+
+    <!-- Artists Table -->
+    <div class="card artists-container">
+        <h2>Artists List</h2>
+
+        <!-- Add Artist Form -->
+        <form action="{{ url_for('add_artist') }}" method="POST" class="form-inline">
+            <input type="text" name="name" placeholder="Artist Name" required>
+            <input type="text" name="genre" placeholder="Genre">
+            <input type="text" name="country" placeholder="Country">
+            <button type="submit">Add Artist</button>
+        </form>
+
+        <!-- Search Form -->
+        <form method="GET" action="{{ url_for('list_artists') }}" class="form-inline">
+            <input type="text" name="search" placeholder="Search artist..." value="{{ search_term }}">
+            <button type="submit">Search</button>
+        </form>
+
+        <!-- Artists Table -->
+        <table class="artists-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Genre</th>
+                    <th>Country</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for artist in artists %}
+                <tr>
+                    <td>{{ artist.artist_id }}</td>
+                    <td>{{ artist.name }}</td>
+                    <td>{{ artist.genre }}</td>
+                    <td>{{ artist.country }}</td>
+                    <td>
+                        <form action="{{ url_for('update_artist_route', artist_id=artist.artist_id) }}" method="POST" class="action-form">
+                            <input type="text" name="new_name" placeholder="New Name">
+                            <input type="text" name="new_genre" placeholder="New Genre">
+                            <button type="submit" class="btn-update">Update</button>
+                        </form>
+                        <form action="{{ url_for('delete_artist_route', artist_id=artist.artist_id) }}" method="POST" class="action-form">
+                            <button type="submit" class="btn-delete">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="5" style="text-align:center;">No artists found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>
