@@ -1,5 +1,6 @@
 from flask import Flask, render_template, request, redirect, url_for
-from db.ArtistDB.artist_queries import addArtist, searchArtist, updateArtist, deleteArtist
+from db.ArtistDB.artist_queries import addArtist, searchArtist, updateArtist, deleteArtist, getAllArtists
+from db.AlbumDB.album_queries import addAlbum, getAllAlbums, updateAlbum, deleteAlbum
 
 app = Flask(__name__)
 
@@ -39,7 +40,48 @@ def delete_artist_route(artist_id):
     deleteArtist(artist_id)
     return redirect(url_for("list_artists"))
 
+# --- ALBUM ROUTES ---
+
+from db.AlbumDB.album_queries import addAlbum, getAllAlbums, updateAlbum, deleteAlbum
+
+# 1. READ (Display Albums)
+@app.route("/albums", methods=["GET"])
+def list_albums():
+    albums = getAllAlbums()
+    artists = getAllArtists()  # 🔥 ADD THIS
+    return render_template("AlbumsHTML/albums.html", albums=albums, artists=artists)
+
+
+# 2. CREATE (Add Album)
+@app.route("/albums/add", methods=["POST"])
+def add_album():
+    title = request.form.get("title")
+    year = request.form.get("release_year")
+    artist_id = request.form.get("artist_id")
+
+    if title and year and artist_id:
+        addAlbum(title, year, artist_id)
+
+    return redirect(url_for("list_albums"))
+
+
+# 3. UPDATE
+@app.route("/albums/update/<int:album_id>", methods=["POST"])
+def update_album_route(album_id):
+    new_title = request.form.get("new_title")
+    new_year = request.form.get("new_year")
+
+    if new_title and new_year:
+        updateAlbum(album_id, new_title, new_year)
+
+    return redirect(url_for("list_albums"))
+
+
+# 4. DELETE (THIS WAS MISSING ❗)
+@app.route("/albums/delete/<int:album_id>", methods=["POST"])
+def delete_album_route(album_id):
+    deleteAlbum(album_id)
+    return redirect(url_for("list_albums"))
+
 if __name__ == "__main__":
     app.run(debug=True)
-
-    

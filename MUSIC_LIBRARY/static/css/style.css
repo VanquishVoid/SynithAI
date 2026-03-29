@@ -116,6 +116,80 @@ h1 {
     text-align: center;
 }
 
+/* Base button (keep animation structure) */
+button {
+ outline: none;
+ cursor: pointer;
+ border: none;
+ padding: 0.9rem 2rem;
+ margin: 5px;
+ font-family: inherit;
+ font-size: inherit;
+ position: relative;
+ display: inline-block;
+ letter-spacing: 0.05rem;
+ font-weight: 700;
+ font-size: 15px;
+ border-radius: 500px;
+ overflow: hidden;
+ color: ghostwhite;
+}
+
+/* TEXT layer */
+button span {
+ position: relative;
+ z-index: 10;
+ transition: color 0.4s;
+}
+
+/* Hover text effect */
+button:hover span {
+ color: black;
+}
+
+/* Animation layer */
+button::before {
+ content: "";
+ position: absolute;
+ top: 0;
+ left: 0;
+ width: 120%;
+ height: 100%;
+ left: -10%;
+ transform: skew(30deg);
+ transition: transform 0.4s cubic-bezier(0.3, 1, 0.8, 1);
+ z-index: 0;
+}
+
+/* Slide animation */
+button:hover::before {
+ transform: translate3d(100%, 0, 0);
+}
+
+/* ========================= */
+/* 🟢 UPDATE BUTTON (GREEN) */
+/* ========================= */
+
+.UpdateButton {
+ background: linear-gradient(135deg, #1db954, #1ed760); /* Spotify green vibe */
+}
+
+.UpdateButton::before {
+ background: #007213; /* white slide effect */
+}
+
+/* ========================= */
+/* 🔴 DELETE BUTTON (RED) */
+/* ========================= */
+
+.DeleteButton {
+ background: linear-gradient(135deg, #ff1a1a, #ff4d4d);
+}
+
+.DeleteButton::before {
+ background: #8d0000; /* same animation for consistency */
+}
+
 .btn {
     padding: 10px 20px;
     border-radius: 6px;
@@ -217,6 +291,7 @@ input:focus {
     padding: 20px;
     border-radius: 12px;
     width: 90%;
+    max-width: 1250px;
     margin: 20px auto;
     box-shadow: 0 6px 18px rgba(0,0,0,0.5);
 }
@@ -351,21 +426,6 @@ input:focus {
     display: inline-block;
 }
 
-.btn-update {
-    background: linear-gradient(135deg, #ff4c4c, #e50914);
-    margin-right: 5px;
-}
-
-.btn-delete {
-    background: #444;
-    transition: all 0.3s ease;
-}
-
-.btn-delete:hover {
-    background: #e50914;
-    color: #fff;
-}
-
 /* Center Wrapper */
 .center-wrapper {
     display: flex;
@@ -406,4 +466,93 @@ input:focus {
     padding: 30px;
     border-radius: 20px;
     box-shadow: 0 8px 20px rgba(229, 9, 20, 0.5);
+}
+
+/* Album Form */
+.album-form {
+    width: 80%;
+    margin: 20px auto;
+    padding: 20px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #0a0a0a, #1a0000);
+    box-shadow: 0 8px 20px rgba(229, 9, 20, 0.5);
+}
+
+/* Grid Layout */
+.album-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 25px;
+    padding: 30px;
+}
+
+/* Album Card */
+.album-card {
+    width: 200px;
+    background: linear-gradient(135deg, #111, #1a0000);
+    border-radius: 20px;
+    padding: 15px;
+    text-align: center;
+    box-shadow: 0 8px 20px rgba(229, 9, 20, 0.4);
+    transition: 0.3s;
+}
+
+.album-card:hover {
+    transform: translateY(-5px) scale(1.03);
+}
+
+/* Emoji Cover */
+.album-cover {
+    font-size: 60px;
+    margin-bottom: 10px;
+}
+
+/* Info */
+.album-info h3 {
+    color: white;
+    margin-bottom: 5px;
+}
+
+.album-info p {
+    color: #ccc;
+    font-size: 14px;
+}
+
+/* Actions */
+.album-actions {
+    margin-top: 10px;
+}
+
+.album-actions input {
+    width: 90%;
+    margin: 5px 0;
+    padding: 6px;
+    border-radius: 10px;
+    border: none;
+}
+
+/* Buttons */
+.btn-update {
+    background: linear-gradient(135deg, #ff4c4c, #e50914);
+    border: none;
+    padding: 6px 10px;
+    margin-top: 5px;
+    border-radius: 10px;
+    color: white;
+    cursor: pointer;
+}
+
+.btn-delete {
+    background: #333;
+    border: none;
+    padding: 6px 10px;
+    margin-top: 5px;
+    border-radius: 10px;
+    color: white;
+    cursor: pointer;
+}
+
+.btn-delete:hover {
+    background: #e50914;
 }

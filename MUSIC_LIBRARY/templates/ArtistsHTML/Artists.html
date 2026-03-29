@@ -12,7 +12,7 @@
     <div class="card nav-card artist-nav">
         <a href="{{ url_for('dashboard') }}">Home</a>
         <a href="#">Tracks</a>
-        <a href="#">Albums</a>
+        <a href="{{ url_for('list_albums') }}">Albums</a>
         <a href="#">Playlists</a>
     </div>
 
@@ -56,10 +56,11 @@
                         <form action="{{ url_for('update_artist_route', artist_id=artist.artist_id) }}" method="POST" class="action-form">
                             <input type="text" name="new_name" placeholder="New Name">
                             <input type="text" name="new_genre" placeholder="New Genre">
-                            <button type="submit" class="btn-update">Update</button>
+                           <button class="UpdateButton" type="submit"><span>Update</span></button>
                         </form>
+
                         <form action="{{ url_for('delete_artist_route', artist_id=artist.artist_id) }}" method="POST" class="action-form">
-                            <button type="submit" class="btn-delete">Delete</button>
+                            <button class="DeleteButton" onclick="return confirm('Delete this artist?')"><span>Delete</span></button>
                         </form>
                     </td>
                 </tr>

@@ -34,3 +34,14 @@ def deleteArtist(artist_id):
     cursor.execute("DELETE FROM Artists WHERE artist_id = %s", (artist_id,))
     db.commit()
     db.close()
+
+def getAllArtists():
+    db = connect_to_db()
+    cursor = db.cursor(dictionary=True)
+
+    query = "SELECT * FROM artists"
+    cursor.execute(query)
+
+    results = cursor.fetchall()
+    db.close()
+    return results
