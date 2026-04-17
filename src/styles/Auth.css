@@ -1,0 +1,377 @@
+/* ─── Auth.css — Synith AI Auth Pages ─── */
+
+@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+
+/* ── Root & Background ── */
+.auth-root {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'DM Sans', sans-serif;
+  background: #0a0102;
+  position: relative;
+  overflow: hidden;
+  padding: 2rem 1rem;
+}
+
+.auth-bg {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.auth-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.35;
+  animation: orbFloat 8s ease-in-out infinite;
+}
+
+.orb1 {
+  width: 500px; height: 500px;
+  background: radial-gradient(circle, #8b0000, transparent 70%);
+  top: -150px; left: -100px;
+  animation-delay: 0s;
+}
+
+.orb2 {
+  width: 400px; height: 400px;
+  background: radial-gradient(circle, #c0392b, transparent 70%);
+  bottom: -120px; right: -80px;
+  animation-delay: 3s;
+}
+
+.orb3 {
+  width: 300px; height: 300px;
+  background: radial-gradient(circle, #6b0000, transparent 70%);
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  animation-delay: 6s;
+}
+
+@keyframes orbFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-30px) scale(1.05); }
+}
+
+/* Floating music notes */
+.auth-note {
+  position: absolute;
+  font-size: 1.4rem;
+  color: rgba(200, 50, 50, 0.25);
+  animation: noteDrift linear infinite;
+  user-select: none;
+}
+
+.note-0 { left: 8%;  animation-duration: 14s; animation-delay: 0s;   font-size: 1.2rem; }
+.note-1 { left: 20%; animation-duration: 18s; animation-delay: 2s;   font-size: 1.6rem; }
+.note-2 { left: 75%; animation-duration: 12s; animation-delay: 1s;   font-size: 1rem; }
+.note-3 { left: 88%; animation-duration: 16s; animation-delay: 4s;   font-size: 1.8rem; }
+.note-4 { left: 45%; animation-duration: 20s; animation-delay: 3s;   font-size: 1.1rem; }
+.note-5 { left: 60%; animation-duration: 15s; animation-delay: 5s;   font-size: 1.4rem; }
+
+@keyframes noteDrift {
+  0%   { top: 110%; opacity: 0; transform: rotate(0deg); }
+  10%  { opacity: 1; }
+  90%  { opacity: 0.3; }
+  100% { top: -10%; opacity: 0; transform: rotate(25deg); }
+}
+
+/* ── Card ── */
+.auth-card {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 440px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  padding: 2.5rem 2.5rem 2rem;
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 0 0 1px rgba(180, 0, 0, 0.12),
+    0 30px 80px rgba(0,0,0,0.6),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  animation: cardIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(32px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ── Logo ── */
+.auth-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Syne', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #fff;
+  text-decoration: none;
+  margin-bottom: 2rem;
+  width: fit-content;
+  letter-spacing: -0.02em;
+}
+
+.auth-logo span {
+  color: #e53935;
+}
+
+.logo-dot {
+  width: 10px; height: 10px;
+  background: #e53935;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #e53935;
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 8px #e53935; }
+  50%       { box-shadow: 0 0 18px #e53935, 0 0 30px rgba(229,57,53,0.4); }
+}
+
+/* ── Headings ── */
+.auth-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #fff;
+  margin: 0 0 0.3rem;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.auth-subtitle {
+  font-size: 0.92rem;
+  color: rgba(255,255,255,0.45);
+  margin: 0 0 2rem;
+  font-weight: 300;
+}
+
+/* ── Form ── */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.field-group label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: rgba(255,255,255,0.5);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-icon {
+  position: absolute;
+  left: 14px;
+  font-size: 0.95rem;
+  pointer-events: none;
+  opacity: 0.55;
+  z-index: 1;
+}
+
+.input-wrap input {
+  width: 100%;
+  padding: 0.75rem 1rem 0.75rem 2.8rem;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  color: #fff;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.input-wrap input::placeholder {
+  color: rgba(255,255,255,0.2);
+}
+
+.input-wrap input:focus {
+  border-color: rgba(229, 57, 53, 0.6);
+  background: rgba(229, 57, 53, 0.05);
+  box-shadow: 0 0 0 3px rgba(229, 57, 53, 0.1);
+}
+
+/* ── Role Pills ── */
+.role-pills {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.role-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0.65rem 1rem;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  color: rgba(255,255,255,0.5);
+  font-size: 0.88rem;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.role-pill input[type="radio"] {
+  display: none;
+}
+
+.role-pill:hover {
+  border-color: rgba(229, 57, 53, 0.4);
+  color: #fff;
+}
+
+.role-pill.active {
+  background: rgba(229, 57, 53, 0.15);
+  border-color: rgba(229, 57, 53, 0.6);
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(229,57,53,0.1);
+}
+
+/* ── Forgot Link ── */
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -0.4rem;
+}
+
+.forgot-link {
+  font-size: 0.82rem;
+  color: rgba(229, 57, 53, 0.8);
+  text-decoration: none;
+  transition: color 0.2s;
+}
+
+.forgot-link:hover {
+  color: #e53935;
+}
+
+/* ── Feedback ── */
+.auth-error {
+  background: rgba(229, 57, 53, 0.12);
+  border: 1px solid rgba(229, 57, 53, 0.3);
+  color: #ff7b7b;
+  border-radius: 10px;
+  padding: 0.65rem 1rem;
+  font-size: 0.87rem;
+  animation: shake 0.35s ease;
+}
+
+.auth-success {
+  background: rgba(46, 213, 115, 0.1);
+  border: 1px solid rgba(46, 213, 115, 0.3);
+  color: #2ed573;
+  border-radius: 10px;
+  padding: 0.65rem 1rem;
+  font-size: 0.87rem;
+  margin-bottom: 0.5rem;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+
+/* ── Submit Button ── */
+.auth-btn {
+  width: 100%;
+  padding: 0.85rem;
+  background: linear-gradient(135deg, #c62828, #e53935);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font-family: 'Syne', sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, opacity 0.15s;
+  box-shadow: 0 4px 20px rgba(229, 57, 53, 0.35);
+  margin-top: 0.3rem;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 28px rgba(229, 57, 53, 0.5);
+}
+
+.auth-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.auth-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-spinner {
+  display: inline-block;
+  width: 18px; height: 18px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Switch Link ── */
+.auth-switch {
+  text-align: center;
+  font-size: 0.88rem;
+  color: rgba(255,255,255,0.35);
+  margin-top: 1.5rem;
+  margin-bottom: 0;
+}
+
+.auth-switch a {
+  color: #e53935;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
+.auth-switch a:hover {
+  color: #ff6b6b;
+  text-decoration: underline;
+}
+
+/* ── Responsive ── */
+@media (max-width: 480px) {
+  .auth-card {
+    padding: 2rem 1.5rem 1.5rem;
+    border-radius: 20px;
+  }
+  .auth-title { font-size: 1.6rem; }
+}
