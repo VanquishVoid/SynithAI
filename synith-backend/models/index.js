@@ -1,20 +1,32 @@
 const { Sequelize } = require("sequelize");
-const dotenv = require("dotenv");
-dotenv.config();
+require("dotenv").config();
 
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASS,
-  {
-    host: process.env.DB_HOST || "localhost",
-    port: process.env.DB_PORT || 3306,
-    dialect: "mysql",
-    logging: false, // set to console.log to debug queries
-  }
-);
+// ── Connect to Supabase (PostgreSQL) via connection pooler ───
+const sequelize = new Sequelize(process.env.DATABASE_URL, {
+  dialect: "postgres",
+  dialectOptions: {
+    ssl: {
+      require: true,
+      rejectUnauthorized: false,
+    },
+  },
+  logging: false,
+});
 
-// ── Import models ──
-const User = require("./User")(sequelize);
+// ── Import Models using factory pattern ──────────────────────
+// Each model file exports a function that receives the sequelize
+// instance and returns the initialized model.
+const User              = require("./User")(sequelize);
+const ArtistApplication = require("./ArtistApplication")(sequelize);
+const Song              = require("./Song")(sequelize);
 
-module.exports = { sequelize, User };
+// ── Associations ─────────────────────────────────────────────
+// Artist (User) → Songs
+User.hasMany(Song, { foreignKey: "artistId", as: "songs" });
+Song.belongsTo(User, { foreignKey: "artistId", as: "artist" });
+
+// User → Artist Applications
+User.hasMany(ArtistApplication, { foreignKey: "userId", as: "applications" });
+ArtistApplication.belongsTo(User, { foreignKey: "userId", as: "user" });
+
+module.exports = { sequelize, User, ArtistApplication, Song };

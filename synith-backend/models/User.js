@@ -12,7 +12,6 @@ module.exports = (sequelize) => {
       username: {
         type: DataTypes.STRING(50),
         allowNull: false,
-        unique: true,
       },
       email: {
         type: DataTypes.STRING(100),
@@ -21,17 +20,34 @@ module.exports = (sequelize) => {
         validate: { isEmail: true },
       },
       password: {
-        type: DataTypes.STRING(255),
+        type: DataTypes.STRING,
         allowNull: false,
       },
+      // "user" | "artist" | "admin"
       role: {
-        type: DataTypes.ENUM("user", "artist", "admin"),
+        type: DataTypes.STRING(20),
         defaultValue: "user",
+        allowNull: false,
+      },
+      // Only meaningful when role = "artist"
+      // null     → regular user, not an artist
+      // pending  → applied, waiting for admin approval
+      // approved → verified, can upload songs
+      // rejected → application denied
+      artistStatus: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+        defaultValue: null,
+        // Map JS camelCase to Postgres snake_case column
+        field: "artist_status",
       },
     },
     {
       tableName: "users",
-      timestamps: true, // adds createdAt, updatedAt
+      freezeTableName: true,
+      timestamps: true,
+      // Map JS camelCase timestamps to Postgres snake_case
+      underscored: true,
     }
   );
 

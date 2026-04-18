@@ -2,18 +2,25 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import LandingPage      from './pages/LandingPage'
 import Login            from './pages/Login'
 import Register         from './pages/Register'
+import ArtistApplyPage  from './pages/ArtistApplyPage'
 import UserDashboard    from './pages/UserDashboard'
 import ArtistDashboard  from './pages/ArtistDashboard'
 import AdminDashboard   from './pages/AdminDashboard'
 
-// ─── Protected Route Helper ───────────────────────────────────
-function ProtectedRoute({ allowedRole, children }) {
-  const stored = localStorage.getItem('user')
-  if (!stored) return <Navigate to="/login" replace />
+// ─── Helper: safely read stored user ─────────────────────────
+function getUser() {
+  try {
+    return JSON.parse(localStorage.getItem('user') || 'null')
+  } catch {
+    return null
+  }
+}
 
-  let user
-  try { user = JSON.parse(stored) }
-  catch { return <Navigate to="/login" replace /> }
+// ─── ProtectedRoute ───────────────────────────────────────────
+function ProtectedRoute({ allowedRole, children }) {
+  const user = getUser()
+
+  if (!user) return <Navigate to="/login" replace />
 
   if (user.role !== allowedRole) {
     if (user.role === 'admin')  return <Navigate to="/admin"  replace />
@@ -25,14 +32,21 @@ function ProtectedRoute({ allowedRole, children }) {
   return children
 }
 
-// ─── Auto-redirect if already logged in ──────────────────────
-function PublicRoute({ children }) {
-  const stored = localStorage.getItem('user')
-  if (!stored) return children
+// ─── AnyAuthRoute ─────────────────────────────────────────────
+// Requires login but allows ANY role.
+// Used for /artist/apply so only logged-in users can access it.
+function AnyAuthRoute({ children }) {
+  const user = getUser()
+  if (!user) return <Navigate to="/login" replace />
+  return children
+}
 
-  let user
-  try { user = JSON.parse(stored) }
-  catch { return children }
+// ─── PublicRoute ─────────────────────────────────────────────
+// If already logged in, skip login/register and go to dashboard.
+function PublicRoute({ children }) {
+  const user = getUser()
+
+  if (!user) return children
 
   if (user.role === 'admin')  return <Navigate to="/admin"  replace />
   if (user.role === 'artist') return <Navigate to="/artist" replace />
@@ -41,19 +55,51 @@ function PublicRoute({ children }) {
   return children
 }
 
+// ─── App ─────────────────────────────────────────────────────
 export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/"         element={<PublicRoute><LandingPage /></PublicRoute>} />
+
+        {/* ── Landing: always visible, no redirect ── */}
+        <Route path="/" element={<PublicRoute><LandingPage /></PublicRoute>} />
+
+        {/* ── Public only (redirect if already logged in) ── */}
         <Route path="/login"    element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
 
-        <Route path="/home"   element={<ProtectedRoute allowedRole="user"><UserDashboard /></ProtectedRoute>} />
-        <Route path="/artist" element={<ProtectedRoute allowedRole="artist"><ArtistDashboard /></ProtectedRoute>} />
-        <Route path="/admin"  element={<ProtectedRoute allowedRole="admin"><AdminDashboard /></ProtectedRoute>} />
+        {/* ── Artist application: must be logged in ── */}
+        <Route path="/artist/apply" element={<AnyAuthRoute><ArtistApplyPage /></AnyAuthRoute>} />
 
+        {/* ── Protected dashboards ── */}
+        <Route
+          path="/home"
+          element={
+            <ProtectedRoute allowedRole="user">
+              <UserDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/artist"
+          element={
+            <ProtectedRoute allowedRole="artist">
+              <ArtistDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <ProtectedRoute allowedRole="admin">
+              <AdminDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ── Catch-all → back to landing ── */}
         <Route path="*" element={<Navigate to="/" replace />} />
+
       </Routes>
     </BrowserRouter>
   )

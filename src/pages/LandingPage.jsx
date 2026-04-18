@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import '../styles/LandingPage.css'
 
 const TYPEWRITER_TEXTS = [
@@ -155,10 +155,10 @@ export default function LandingPage() {
       <nav className="landing-nav">
         <span className="logo">Synith AI</span>
         <ul className="nav-links">
-          <li><a href="#">Discover</a></li>
-          <li><a href="#">Artists</a></li>
-          <li><a href="#">Plans</a></li>
-          <li><a href="#">About</a></li>
+          <li><Link to="/login">Discover</Link></li>
+          <li><Link to="/login">Artists</Link></li>
+          <li><Link to="/login">Plans</Link></li>
+          <li><Link to="/login">About</Link></li>
         </ul>
         <button className="nav-cta" onClick={() => navigate('/Login')}>
           Log In

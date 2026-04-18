@@ -375,3 +375,139 @@
   }
   .auth-title { font-size: 1.6rem; }
 }
+
+/* ════════════════════════════════════════════════════════════════
+   ARTIST CTA — shown at the bottom of the Register page
+   These are NEW classes added on top of the existing styles above.
+════════════════════════════════════════════════════════════════ */
+
+.auth-artist-cta {
+  margin-top: 1.2rem;
+  padding: 1rem 1.2rem;
+  background: rgba(229, 57, 53, 0.06);
+  border: 1px solid rgba(229, 57, 53, 0.2);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+}
+
+.auth-artist-cta-label {
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.4);
+  font-family: 'DM Sans', sans-serif;
+}
+
+.auth-artist-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0.6rem 1.4rem;
+  border-radius: 50px;
+  background: linear-gradient(135deg, rgba(198, 40, 40, 0.3), rgba(229, 57, 53, 0.2));
+  border: 1px solid rgba(229, 57, 53, 0.35);
+  color: #ff6b6b;
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.auth-artist-btn:hover {
+  background: linear-gradient(135deg, rgba(198, 40, 40, 0.45), rgba(229, 57, 53, 0.35));
+  border-color: #e53935;
+  color: #fff;
+}
+
+/* ─── Add these styles to the BOTTOM of Auth.css ─── */
+
+/* Role Toggle */
+.role-toggle-wrap {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 1rem;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 12px;
+  padding: 5px;
+}
+
+.role-toggle-btn {
+  flex: 1;
+  padding: 0.6rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255,255,255,0.4);
+  font-family: 'DM Sans', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.role-toggle-btn.active {
+  background: linear-gradient(135deg, #c62828, #e53935);
+  color: #fff;
+  box-shadow: 0 2px 12px rgba(229,57,53,0.35);
+}
+
+.role-toggle-btn:hover:not(.active) {
+  color: rgba(255,255,255,0.7);
+}
+
+/* Artist hint box */
+.artist-hint {
+  background: rgba(229,57,53,0.08);
+  border: 1px solid rgba(229,57,53,0.2);
+  border-radius: 10px;
+  padding: 0.7rem 1rem;
+  font-size: 0.83rem;
+  color: rgba(255,180,180,0.85);
+  margin-bottom: 0.5rem;
+  line-height: 1.5;
+}
+
+/* ─── Add these styles to the BOTTOM of Dashboard.css ─── */
+
+/* Complete Profile Banner */
+.complete-profile-banner {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  background: rgba(229,57,53,0.08);
+  border: 1px solid rgba(229,57,53,0.25);
+  border-radius: 16px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+}
+
+.complete-profile-icon {
+  font-size: 2rem;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.complete-profile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.complete-profile-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #fff;
+}
+
+.complete-profile-desc {
+  font-size: 0.88rem;
+  color: rgba(255,255,255,0.55);
+  line-height: 1.6;
+  max-width: 500px;
+}
