@@ -350,3 +350,61 @@
   background: #ff6b6b;
   box-shadow: 0 0 8px rgba(231,76,60,0.6);
 }
+
+/* ─── PLAYER CLOSE BUTTON ─── */
+.player-close {
+  font-size: 14px !important;
+  color: rgba(255,255,255,0.35) !important;
+  margin-left: 4px;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  border-radius: 50% !important;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  flex-shrink: 0;
+  transition: all 0.2s;
+}
+
+.player-close:hover {
+  background: rgba(231,76,60,0.15) !important;
+  border-color: rgba(231,76,60,0.4) !important;
+  color: #ff6b6b !important;
+}
+
+/* ─── COMPLETE PROFILE BANNER (Artist dashboard) ─── */
+.complete-profile-banner {
+  background: rgba(231,76,60,0.07);
+  border: 1px solid rgba(231,76,60,0.25);
+  border-radius: var(--radius-lg);
+  padding: 22px 24px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.complete-profile-icon {
+  font-size: 26px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.complete-profile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.complete-profile-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ff6b6b;
+}
+
+.complete-profile-desc {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
