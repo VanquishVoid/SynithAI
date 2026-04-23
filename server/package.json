@@ -1,5 +1,5 @@
 {
-  "name": "synith-backend",
+  "name": "server",
   "version": "1.0.0",
   "description": "Synith AI — Express + MySQL Backend",
   "main": "server.js",
