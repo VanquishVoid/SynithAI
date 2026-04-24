@@ -389,12 +389,12 @@ function SubscriptionView() {
     {
       name: 'FREE', price: '₱0', period: '/mo',
       accent: '#fff', ghost: true, cta: 'Current Plan',
-      features: ['Stream all public songs', 'Standard audio quality', 'Ads supported'],
+      features: ['Explore all genres', 'Limited skips', 'Ads supported', 'Standard audio quality', 'Stream all public songs'],
     },
     {
       name: 'PREMIUM', price: '₱199', period: '/mo',
       accent: '#ff6b6b', ghost: false, cta: 'Upgrade to Premium',
-      features: ['Everything in Free', 'High-quality audio', 'No ads', 'Offline listening', 'Early access'],
+      features: ['Unlimited streaming', 'Offline listening', 'No ads, ever', 'HD audio quality', 'Priority support'],
     },
   ]
 

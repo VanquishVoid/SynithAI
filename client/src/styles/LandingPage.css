@@ -352,11 +352,11 @@ nav.landing-nav--scrolled {
   background: transparent;
   color: rgba(255, 255, 255, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.2);
-  padding: 15px 36px;
+  padding: 16px 40px;
   border-radius: 50px;
   font-family: 'Outfit', sans-serif;
   font-size: 15px;
-  font-weight: 400;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.25s;
   text-decoration: none;
@@ -863,9 +863,9 @@ nav.landing-nav--scrolled {
 /* ── PLANS GRID (Plans) ── */
 .ip-plans-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 18px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .ip-plan-card {
@@ -874,6 +874,8 @@ nav.landing-nav--scrolled {
   border-radius: 16px;
   padding: 32px 28px;
   transition: border-color 0.22s, transform 0.22s;
+  display: flex;
+  flex-direction: column;
 }
 
 .ip-plan-card:hover {
@@ -959,6 +961,7 @@ nav.landing-nav--scrolled {
 .ip-plan-card__cta {
   width: 100%;
   justify-content: center;
+  min-height: 44px;
 }
 
 /* ── FAQ (Plans) ── */
