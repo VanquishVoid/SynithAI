@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import Navbar from './Navbar'
 import '../styles/LandingPage.css'
 
 const TYPEWRITER_TEXTS = [
@@ -152,18 +153,8 @@ export default function LandingPage() {
       <div className="vinyl" />
 
       {/* ─── NAVBAR ─── */}
-      <nav className="landing-nav">
-        <span className="logo">Synith AI</span>
-        <ul className="nav-links">
-          <li><Link to="/login">Discover</Link></li>
-          <li><Link to="/login">Artists</Link></li>
-          <li><Link to="/login">Plans</Link></li>
-          <li><Link to="/login">About</Link></li>
-        </ul>
-        <button className="nav-cta" onClick={() => navigate('/Login')}>
-          Log In
-        </button>
-      </nav>
+      <Navbar />
+
 
       {/* ─── HERO ─── */}
       <section className="hero">

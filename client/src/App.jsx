@@ -1,4 +1,6 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+
 import LandingPage      from './pages/LandingPage'
 import Login            from './pages/Login'
 import Register         from './pages/Register'
@@ -6,6 +8,10 @@ import ArtistApplyPage  from './pages/ArtistApplyPage'
 import UserDashboard    from './pages/UserDashboard'
 import ArtistDashboard  from './pages/ArtistDashboard'
 import AdminDashboard   from './pages/AdminDashboard'
+import DiscoverPage     from './pages/DiscoverPage'
+import ArtistsPage      from './pages/ArtistsPage'
+import PlansPage        from './pages/PlansPage'
+import AboutPage        from './pages/AboutPage'
 
 // ─── Helper: safely read stored user ─────────────────────────
 function getUser() {
@@ -41,7 +47,7 @@ function AnyAuthRoute({ children }) {
   return children
 }
 
-// ─── PublicRoute ─────────────────────────────────────────────
+// ─── PublicRoute ──────────────────────────────────────────────
 // If already logged in, skip login/register and go to dashboard.
 function PublicRoute({ children }) {
   const user = getUser()
@@ -55,10 +61,19 @@ function PublicRoute({ children }) {
   return children
 }
 
-// ─── App ─────────────────────────────────────────────────────
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [pathname])
+  return null
+}
+
+// ─── App ──────────────────────────────────────────────────────
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
 
         {/* ── Landing: always visible, no redirect ── */}
@@ -96,6 +111,11 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+
+        <Route path="/discover" element={<DiscoverPage />} />
+        <Route path="/artists"  element={<ArtistsPage />} />
+        <Route path="/plans"    element={<PlansPage />} />
+        <Route path="/about"    element={<AboutPage />} />
 
         {/* ── Catch-all → back to landing ── */}
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -389,7 +389,7 @@ function SubscriptionView() {
     {
       name: 'FREE', price: '₱0', period: '/mo',
       accent: '#fff', ghost: true, cta: 'Current Plan',
-      features: ['Stream all public songs', 'Standard audio quality', 'Ads between songs'],
+      features: ['Stream all public songs', 'Standard audio quality', 'Ads supported'],
     },
     {
       name: 'PREMIUM', price: '₱199', period: '/mo',
