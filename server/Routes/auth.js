@@ -4,6 +4,8 @@ const jwt     = require("jsonwebtoken");
 const { User } = require("../models");
 const router  = express.Router();
 
+//Routes/auth.js
+
 // ─── REGISTER ────────────────────────────────────────────────
 router.post("/register", async (req, res) => {
   const { username, email, password, role } = req.body;

@@ -17,10 +17,9 @@ const VALUES = [
 ]
 
 const TEAM = [
-  { name: 'Alyx Reyes',  role: 'Founder & CEO',    emoji: '🎧' },
-  { name: 'Marcus Tan',  role: 'Head of AI',        emoji: '🤖' },
-  { name: 'Pia Santos',  role: 'Lead Designer',     emoji: '🎨' },
-  { name: 'Leon Cruz',   role: 'Engineering Lead',  emoji: '⚙️' },
+  { name: 'Juff Estremos',  role: 'Co-founder & CEO',    emoji: '👨🏻‍💼' },
+  { name: 'Lurinylle Ardiente',  role: 'Co-founder & CTO',        emoji: '🤖' },
+  { name: 'Louis Cabalan',  role: 'Co-founder & COO',     emoji: '💼' },
 ]
 
 export default function AboutPage() {
@@ -92,7 +91,7 @@ export default function AboutPage() {
         {/* ── TEAM ── */}
         <section className="ip-section">
           <header className="ip-section__hd">
-            <h2 className="ip-section__title">The Team</h2>
+            <h2 className="ip-section__title">The Development Team</h2>
             <span className="ip-section__meta">{TEAM.length} members</span>
           </header>
           <div className="ip-team-grid">
