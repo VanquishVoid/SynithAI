@@ -94,7 +94,7 @@ export default function UserDashboard() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">
+        <div className="sidebar-footer" style={{ paddingBottom: currentSong ? 92 : 0 }}>
           <div className="user-info">
             <div className="user-avatar">{initials}</div>
             <div>

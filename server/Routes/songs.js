@@ -5,32 +5,41 @@
 
 const express     = require("express");
 const path        = require("path");
-const verifyToken = require("../middleware/auth"); // → ../middleware/auth.js
+const verifyToken = require("../middleware/auth");
 const { Song, User } = require("../models");
 
 const router = express.Router();
 
 // ─── PUBLIC: Stream MP3 ───────────────────────────────────────
-// No auth needed — the HTML5 <audio> src attribute loads this directly.
 router.get("/stream/:filename", (req, res) => {
   const filePath = path.join(__dirname, "..", "uploads", "songs", req.params.filename);
+  
   res.sendFile(filePath, (err) => {
-    if (err) res.status(404).json({ message: "Audio file not found." });
+    // If an error occurs (e.g. file not found), check if headers were already sent.
+    // If not, we can safely send the 404 response.
+    if (err && !res.headersSent) {
+      res.status(404).json({ message: "Audio file not found." });
+    }
+    // If headers were already sent, do nothing—the stream has already 
+    // partially succeeded or failed on the client side, so we shouldn't touch the response.
   });
 });
 
 // ─── PUBLIC: Serve cover image ────────────────────────────────
 router.get("/cover/:filename", (req, res) => {
   const filePath = path.join(__dirname, "..", "uploads", "covers", req.params.filename);
+  
   res.sendFile(filePath, (err) => {
-    if (err) res.status(404).json({ message: "Cover not found." });
+    if (err && !res.headersSent) {
+      res.status(404).json({ message: "Cover not found." });
+    }
   });
 });
 
 // ─── PROTECTED routes below ───────────────────────────────────
 router.use(verifyToken);
 
-// GET all approved songs (shown to listeners)
+// GET all approved songs
 router.get("/approved", async (req, res) => {
   try {
     const songs = await Song.findAll({
@@ -50,6 +59,7 @@ router.post("/:id/play", async (req, res) => {
   try {
     const song = await Song.findByPk(req.params.id);
     if (!song || song.status !== "approved") {
+      // Using 'return' here prevents the code below from executing
       return res.status(404).json({ message: "Song not found." });
     }
     await song.increment("plays");
