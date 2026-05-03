@@ -1,32 +1,42 @@
 const { Sequelize } = require("sequelize");
 require("dotenv").config();
 
-// ── Connect to Supabase (PostgreSQL) via connection pooler ───
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: "postgres",
-  dialectOptions: {
-    ssl: {
-      require: true,
-      rejectUnauthorized: false,
-    },
-  },
+  dialectOptions: { ssl: { require: true, rejectUnauthorized: false } },
   logging: false,
 });
 
-// ── Import Models using factory pattern ──────────────────────
-// Each model file exports a function that receives the sequelize
-// instance and returns the initialized model.
+// ── Models ────────────────────────────────────────────────────
 const User              = require("./User")(sequelize);
 const ArtistApplication = require("./ArtistApplication")(sequelize);
 const Song              = require("./Song")(sequelize);
+const Album             = require("./Album")(sequelize);
+const AlbumSong         = require("./AlbumSong")(sequelize);
+const Playlist          = require("./Playlist")(sequelize);
+const PlaylistSong      = require("./PlaylistSong")(sequelize);
 
-// ── Associations ─────────────────────────────────────────────
-// Artist (User) → Songs
-User.hasMany(Song, { foreignKey: "artistId", as: "songs" });
-Song.belongsTo(User, { foreignKey: "artistId", as: "artist" });
+// ── Associations ──────────────────────────────────────────────
+User.hasMany(Song,              { foreignKey: "artistId", as: "songs" });
+Song.belongsTo(User,            { foreignKey: "artistId", as: "artist" });
 
-// User → Artist Applications
-User.hasMany(ArtistApplication, { foreignKey: "userId", as: "applications" });
+User.hasMany(ArtistApplication, { foreignKey: "userId",   as: "applications" });
 ArtistApplication.belongsTo(User, { foreignKey: "userId", as: "user" });
 
-module.exports = { sequelize, User, ArtistApplication, Song };
+User.hasMany(Album,   { foreignKey: "artistId", as: "albums" });
+Album.belongsTo(User, { foreignKey: "artistId", as: "artist" });
+
+Album.belongsToMany(Song, { through: AlbumSong, foreignKey: "albumId", otherKey: "songId", as: "songs" });
+Song.belongsToMany(Album, { through: AlbumSong, foreignKey: "songId",  otherKey: "albumId", as: "albums" });
+Album.hasMany(AlbumSong,  { foreignKey: "albumId", as: "tracks" });
+AlbumSong.belongsTo(Song, { foreignKey: "songId",  as: "song" });
+
+// Playlists
+User.hasMany(Playlist,     { foreignKey: "userId",     as: "playlists" });
+Playlist.belongsTo(User,   { foreignKey: "userId",     as: "owner" });
+Playlist.belongsToMany(Song, { through: PlaylistSong, foreignKey: "playlistId", otherKey: "songId", as: "songs" });
+Song.belongsToMany(Playlist, { through: PlaylistSong, foreignKey: "songId", otherKey: "playlistId", as: "playlists" });
+Playlist.hasMany(PlaylistSong, { foreignKey: "playlistId", as: "tracks" });
+PlaylistSong.belongsTo(Song,   { foreignKey: "songId",     as: "song" });
+
+module.exports = { sequelize, User, ArtistApplication, Song, Album, AlbumSong, Playlist, PlaylistSong };
