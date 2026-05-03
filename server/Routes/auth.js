@@ -1,10 +1,35 @@
 const express = require("express");
 const bcrypt  = require("bcryptjs");
 const jwt     = require("jsonwebtoken");
+const multer  = require("multer");
+const path    = require("path");
+const fs      = require("fs");
 const { User } = require("../models");
-const router  = express.Router();
+const verifyToken = require("../middleware/auth");
 
-//Routes/auth.js
+const router = express.Router();
+
+// ─── Multer for avatar uploads ────────────────────────────────
+const avatarsDir = path.join(__dirname, "..", "uploads", "avatars");
+if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
+
+const avatarStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, avatarsDir),
+  filename:    (req, file, cb) => {
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+    cb(null, unique + path.extname(file.originalname).toLowerCase());
+  },
+});
+
+const avatarUpload = multer({
+  storage: avatarStorage,
+  fileFilter: (req, file, cb) => {
+    file.mimetype.startsWith("image/")
+      ? cb(null, true)
+      : cb(new Error("Only image files are allowed."), false);
+  },
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
+});
 
 // ─── REGISTER ────────────────────────────────────────────────
 router.post("/register", async (req, res) => {
@@ -14,13 +39,10 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({ message: "All fields are required." });
   }
 
-  // Only these two roles are allowed from the registration form.
-  // Admin accounts must be created manually in Supabase.
   const allowedRoles = ["user", "artist"];
   const assignedRole = allowedRoles.includes(role) ? role : "user";
 
   try {
-    // Check duplicate email
     const existing = await User.findOne({ where: { email } });
     if (existing) {
       return res.status(409).json({ message: "An account with this email already exists." });
@@ -33,7 +55,6 @@ router.post("/register", async (req, res) => {
       email,
       password:     hashed,
       role:         assignedRole,
-      // artistStatus is only set when registering as an artist
       artistStatus: assignedRole === "artist" ? "pending" : null,
     });
 
@@ -56,7 +77,6 @@ router.post("/register", async (req, res) => {
       },
     });
   } catch (err) {
-    // Log full error to backend terminal for debugging
     console.error("─── REGISTER ERROR ───");
     console.error("Name:   ", err.name);
     console.error("Message:", err.message);
@@ -99,8 +119,10 @@ router.post("/login", async (req, res) => {
         id:           user.id,
         username:     user.username,
         email:        user.email,
-        role:         user.role,         // drives dashboard redirect
+        role:         user.role,
         artistStatus: user.artistStatus,
+        avatarPath:   user.avatarPath   || null,
+        bio:          user.bio          || null,
         createdAt:    user.createdAt,
       },
     });
@@ -112,5 +134,76 @@ router.post("/login", async (req, res) => {
     return res.status(500).json({ message: "Server error. Please try again.", detail: err.message });
   }
 });
+
+// ─── UPDATE PROFILE ───────────────────────────────────────────
+// PUT /api/auth/profile
+// Accepts: multipart/form-data with optional `avatar` file
+// Fields:  username (string), bio (string)
+router.put(
+  "/profile",
+  verifyToken,
+  avatarUpload.single("avatar"),
+  async (req, res) => {
+    try {
+      const user = await User.findByPk(req.user.id);
+      if (!user) return res.status(404).json({ message: "User not found." });
+
+      const { username, bio } = req.body;
+
+      // Validate username if provided
+      if (username !== undefined) {
+        const trimmed = username.trim();
+        if (!trimmed) return res.status(400).json({ message: "Username cannot be empty." });
+        if (trimmed.length > 50) return res.status(400).json({ message: "Username too long (max 50 chars)." });
+
+        // Check uniqueness (skip if unchanged)
+        if (trimmed !== user.username) {
+          const conflict = await User.findOne({ where: { username: trimmed } });
+          if (conflict) return res.status(409).json({ message: "That username is already taken." });
+        }
+        user.username = trimmed;
+      }
+
+      // Bio — allow empty string to clear it
+      if (bio !== undefined) {
+        user.bio = bio.trim().slice(0, 500); // cap at 500 chars
+      }
+
+      // Avatar — if a new file was uploaded, delete the old one
+      if (req.file) {
+        if (user.avatarPath) {
+          const oldPath = path.join(avatarsDir, user.avatarPath);
+          if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+        }
+        user.avatarPath = req.file.filename;
+      }
+
+      await user.save();
+
+      return res.json({
+        message: "Profile updated.",
+        user: {
+          id:           user.id,
+          username:     user.username,
+          email:        user.email,
+          role:         user.role,
+          artistStatus: user.artistStatus,
+          avatarPath:   user.avatarPath || null,
+          bio:          user.bio        || null,
+          createdAt:    user.createdAt,
+          subscriptionStatus: user.subscriptionStatus,
+        },
+      });
+    } catch (err) {
+      console.error("Profile update error:", err.message);
+      // Clean up uploaded file if DB save failed
+      if (req.file) {
+        const p = path.join(avatarsDir, req.file.filename);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      return res.status(500).json({ message: "Server error.", detail: err.message });
+    }
+  }
+);
 
 module.exports = router;

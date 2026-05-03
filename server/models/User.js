@@ -34,29 +34,37 @@ module.exports = (sequelize) => {
         defaultValue: null,
         field: "artist_status",
       },
+      // ── Profile fields ──────────────────────────────────────
+      bio: {
+        type: DataTypes.TEXT,
+        allowNull: true,
+        defaultValue: null,
+      },
+      avatarPath: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+        defaultValue: null,
+        field: "avatar_path",
+      },
       // ── Stripe subscription fields ──────────────────────────
-      // "free" | "premium" | "cancelled"
       subscriptionStatus: {
         type: DataTypes.STRING(20),
         defaultValue: "free",
         allowNull: false,
         field: "subscription_status",
       },
-      // Stripe customer ID — stored once, reused for portal/billing
       stripeCustomerId: {
         type: DataTypes.STRING(100),
         allowNull: true,
         defaultValue: null,
         field: "stripe_customer_id",
       },
-      // Stripe subscription ID — used to cancel/manage
       stripeSubscriptionId: {
         type: DataTypes.STRING(100),
         allowNull: true,
         defaultValue: null,
         field: "stripe_subscription_id",
       },
-      // When the current billing period ends
       subscriptionEndsAt: {
         type: DataTypes.DATE,
         allowNull: true,

@@ -14,13 +14,12 @@ const BASE   = 'http://localhost:5000'
 const GENRES = ['Pop','R&B','Hip Hop','Rock','Electronic','Jazz','Classical','Indie','Lo-Fi','K-Pop','OPM','Others']
 
 export default function ArtistDashboard() {
-  const navigate              = useNavigate()
-  const [view, setView]       = useState('overview')
-  const [user, setUser]       = useState(null)
-  const [songs, setSongs]     = useState([])
-  const [albums, setAlbums]   = useState([])
+  const navigate            = useNavigate()
+  const [view, setView]     = useState('overview')
+  const [user, setUser]     = useState(null)
+  const [songs, setSongs]   = useState([])
+  const [albums, setAlbums] = useState([])
 
-  // ── Player state ──────────────────────────────────────────
   const [currentSong, setCurrentSong]   = useState(null)
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked]               = useState([])
@@ -59,7 +58,6 @@ export default function ArtistDashboard() {
   function playSong(song, queue) {
     setCurrentSong(song)
     setCurrentQueue(queue || songs)
-    // Track play count
     fetch(`${BASE}/api/songs/${song.id}/play`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
@@ -68,18 +66,23 @@ export default function ArtistDashboard() {
 
   function toggleLike(songId) {
     setLiked(prev => {
-      const next = prev.includes(songId)
-        ? prev.filter(i => i !== songId)
-        : [...prev, songId]
+      const next = prev.includes(songId) ? prev.filter(i => i !== songId) : [...prev, songId]
       localStorage.setItem('synith_liked', JSON.stringify(next))
       return next
     })
+  }
+
+  function handleProfileUpdate(updatedUser) {
+    const merged = { ...user, ...updatedUser }
+    setUser(merged)
+    localStorage.setItem('user', JSON.stringify(merged))
   }
 
   function logout() { localStorage.clear(); navigate('/') }
 
   if (!user) return null
   const initials     = (user.username || 'AR').slice(0, 2).toUpperCase()
+  const avatarUrl    = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
   const isApproved   = user.artistStatus === 'approved'
   const isPending    = user.artistStatus === 'pending'
   const isRejected   = user.artistStatus === 'rejected'
@@ -88,10 +91,23 @@ export default function ArtistDashboard() {
   return (
     <div className="dash-shell">
       <aside className="sidebar" style={{ paddingBottom: currentSong ? 88 : 0 }}>
+
+        {/* ── Logo + avatar row ── */}
         <div className="sidebar-logo">
-          <span className="logo-text">Synith AI</span>
-          <span className="role-badge artist">Artist</span>
+          <div className="sidebar-logo-row">
+            <div>
+              <span className="logo-text">Synith AI</span>
+              <span className="role-badge artist">Artist</span>
+            </div>
+            <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
+              {avatarUrl
+                ? <img src={avatarUrl} alt="avatar" className="sidebar-avatar-img" />
+                : <span className="sidebar-avatar-initials" style={{ background: 'linear-gradient(135deg,#b8600a,#e8801a)' }}>{initials}</span>
+              }
+            </button>
+          </div>
         </div>
+
         <nav className="sidebar-nav">
           {NAV.map(n => (
             <button key={n.view} className={`nav-item ${view === n.view ? 'active' : ''}`}
@@ -100,15 +116,7 @@ export default function ArtistDashboard() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">
-          <div className="user-info" style={{ cursor:'pointer' }} onClick={() => setView('profile')}>
-            <div className="user-avatar" style={{ background:'linear-gradient(135deg,#b8600a,#e8801a)' }}>{initials}</div>
-            <div>
-              <div className="user-name">{user.username}</div>
-              <div className="user-email" style={{ fontSize:10 }}>{user.email}</div>
-            </div>
-          </div>
-        </div>
+        {/* Footer removed — avatar is now in the logo row */}
       </aside>
 
       <div className="dash-main" style={{ marginBottom: currentSong ? 88 : 0 }}>
@@ -131,29 +139,16 @@ export default function ArtistDashboard() {
               onUpload={() => setView('upload')}
               onAlbums={() => setView('albums')}
               onApply={() => navigate('/artist/apply')}
-              onPlay={playSong}
-              liked={liked}
-              onLike={toggleLike}
-              currentSong={currentSong}
+              onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong}
             />
           )}
           {view === 'upload'  && <UploadView isApproved={isApproved} isPending={isPending} onDone={() => { fetchSongs(); setView('songs') }} />}
-          {view === 'songs'   && (
-            <SongsView
-              songs={songs}
-              onRefresh={fetchSongs}
-              onPlay={playSong}
-              liked={liked}
-              onLike={toggleLike}
-              currentSong={currentSong}
-            />
-          )}
+          {view === 'songs'   && <SongsView songs={songs} onRefresh={fetchSongs} onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} />}
           {view === 'albums'  && <AlbumsView albums={albums} songs={songs} isApproved={isApproved} onRefresh={fetchAlbums} onPlay={playSong} currentSong={currentSong} liked={liked} onLike={toggleLike} />}
-          {view === 'profile' && <ArtistProfileView user={user} onLogout={logout} />}
+          {view === 'profile' && <ArtistProfileView user={user} onLogout={logout} onProfileUpdate={handleProfileUpdate} />}
         </div>
       </div>
 
-      {/* ── Player Bar ── */}
       {currentSong && (
         <PlayerBar
           song={currentSong}
@@ -174,8 +169,6 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
   const pending   = songs.filter(s => s.status === 'pending').length
   const plays     = songs.reduce((a,s) => a + (s.plays||0), 0)
   const pubAlbums = albums.filter(a => a.status === 'published').length
-
-  // Only approved songs are playable
   const playableSongs = songs.filter(s => s.status === 'approved')
 
   return (
@@ -203,7 +196,6 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
           </div>
         </div>
       )}
-
       {isPending && (
         <div className="pending-notice fade-up-1">
           <div className="pending-notice-icon">⏳</div>
@@ -213,7 +205,6 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
           </div>
         </div>
       )}
-
       {isRejected && (
         <div className="pending-notice fade-up-1" style={{ background:'rgba(231,76,60,0.08)', borderColor:'rgba(231,76,60,0.25)' }}>
           <div className="pending-notice-icon">✗</div>
@@ -224,7 +215,6 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
           </div>
         </div>
       )}
-
       {isApproved && (
         <>
           <div className="stat-grid fade-up-2">
@@ -242,7 +232,6 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
               </div>
             ))}
           </div>
-
           <div className="card fade-up-3">
             <div className="card-title">🚀 Quick Actions</div>
             <div style={{ display:'flex', gap:12, flexWrap:'wrap' }}>
@@ -250,23 +239,12 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
               <button className="btn btn-ghost" onClick={onAlbums}>💿 Manage Albums</button>
             </div>
           </div>
-
-          {/* ── Preview your approved songs ── */}
           {playableSongs.length > 0 && (
             <div className="fade-up-4">
-              <div className="section-header">
-                <span className="section-title">🎵 Preview Your Music</span>
-              </div>
+              <div className="section-header"><span className="section-title">🎵 Preview Your Music</span></div>
               <div className="songs-grid">
                 {playableSongs.map(s => (
-                  <SongCard
-                    key={s.id}
-                    song={s}
-                    onPlay={() => onPlay(s, playableSongs)}
-                    onLike={onLike}
-                    liked={liked.includes(s.id)}
-                    isPlaying={currentSong?.id === s.id}
-                  />
+                  <SongCard key={s.id} song={s} onPlay={() => onPlay(s, playableSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />
                 ))}
               </div>
             </div>
@@ -283,10 +261,7 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying }) {
   return (
     <div className={`song-card ${isPlaying ? 'playing' : ''}`} onClick={() => onPlay(song)}>
       <div className="song-cover">
-        {coverUrl
-          ? <img src={coverUrl} alt={song.title} />
-          : <div className="song-cover-placeholder">♪</div>
-        }
+        {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="song-cover-placeholder">♪</div>}
         <div className="song-play-overlay">{isPlaying ? '⏸' : '▶'}</div>
       </div>
       <div className="song-info">
@@ -294,10 +269,7 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying }) {
         <div className="song-artist">{song.artist?.username || 'You'}</div>
         {song.genre && <div className="song-genre">{song.genre}</div>}
       </div>
-      <button
-        className={`song-like-btn ${liked ? 'liked' : ''}`}
-        onClick={e => { e.stopPropagation(); onLike(song.id) }}
-      >
+      <button className={`song-like-btn ${liked ? 'liked' : ''}`} onClick={e => { e.stopPropagation(); onLike(song.id) }}>
         {liked ? '♥' : '♡'}
       </button>
     </div>
@@ -385,7 +357,6 @@ function UploadView({ isApproved, isPending, onDone }) {
           )}
         </div>
         <input ref={audioRef} type="file" accept=".mp3,audio/mpeg" style={{ display:'none' }} onChange={handleAudio} />
-
         <div style={{ display:'flex', gap:16, alignItems:'flex-start' }}>
           <div className="cover-drop-zone" onClick={() => coverRef.current.click()}
             style={{ backgroundImage:coverPreview?`url(${coverPreview})`:undefined, backgroundSize:'cover', backgroundPosition:'center' }}>
@@ -407,12 +378,10 @@ function UploadView({ isApproved, isPending, onDone }) {
             </div>
           </div>
         </div>
-
         <div className="form-group">
           <label className="form-label">Description</label>
           <textarea className="form-textarea" placeholder="Tell listeners about this song..." value={form.description} onChange={e=>setForm(p=>({...p,description:e.target.value}))} />
         </div>
-
         {uploading && (
           <div>
             <div style={{ fontSize:12, color:'var(--text-muted)', marginBottom:6 }}>Uploading... {progress}%</div>
@@ -421,7 +390,6 @@ function UploadView({ isApproved, isPending, onDone }) {
             </div>
           </div>
         )}
-
         {msg && (
           <div style={{ padding:'10px 14px', borderRadius:8, fontSize:13,
             background:msg.type==='success'?'rgba(80,200,120,0.1)':'rgba(231,76,60,0.1)',
@@ -429,7 +397,6 @@ function UploadView({ isApproved, isPending, onDone }) {
             border:`1px solid ${msg.type==='success'?'rgba(80,200,120,0.25)':'rgba(231,76,60,0.25)'}`
           }}>{msg.text}</div>
         )}
-
         <button className="btn btn-red" type="submit" disabled={uploading} style={{ alignSelf:'flex-start' }}>
           {uploading ? `Uploading... ${progress}%` : '↑ Submit for Review'}
         </button>
@@ -438,11 +405,10 @@ function UploadView({ isApproved, isPending, onDone }) {
   )
 }
 
-/* ─── MY SONGS (with play button) ─── */
+/* ─── MY SONGS ─── */
 function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
   const cUrl = p => p ? `${BASE}/uploads/covers/${p}` : null
   const approvedSongs = songs.filter(s => s.status === 'approved')
-
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
       <div className="card fade-up">
@@ -463,9 +429,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
               {songs.map(s => (
                 <tr key={s.id}>
                   <td>
-                    <div style={{ width:40, height:40, borderRadius:6,
-                      background:cUrl(s.coverPath)?`url(${cUrl(s.coverPath)}) center/cover`:'linear-gradient(135deg,#1a0505,#3d0808)',
-                      display:'flex', alignItems:'center', justifyContent:'center', fontSize:16, opacity:cUrl(s.coverPath)?1:0.4 }}>
+                    <div style={{ width:40, height:40, borderRadius:6, background:cUrl(s.coverPath)?`url(${cUrl(s.coverPath)}) center/cover`:'linear-gradient(135deg,#1a0505,#3d0808)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:16, opacity:cUrl(s.coverPath)?1:0.4 }}>
                       {!cUrl(s.coverPath)&&'♪'}
                     </div>
                   </td>
@@ -476,14 +440,8 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
                   <td>{new Date(s.createdAt).toLocaleDateString()}</td>
                   <td>
                     {s.status === 'approved' && (
-                      <button
-                        className="btn btn-ghost"
-                        style={{ padding:'5px 12px', fontSize:12,
-                          color: currentSong?.id === s.id ? '#e74c3c' : undefined,
-                          borderColor: currentSong?.id === s.id ? 'rgba(231,76,60,0.4)' : undefined
-                        }}
-                        onClick={() => onPlay(s, approvedSongs)}
-                      >
+                      <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12, color: currentSong?.id === s.id ? '#e74c3c' : undefined, borderColor: currentSong?.id === s.id ? 'rgba(231,76,60,0.4)' : undefined }}
+                        onClick={() => onPlay(s, approvedSongs)}>
                         {currentSong?.id === s.id ? '⏸ Playing' : '▶ Play'}
                       </button>
                     )}
@@ -494,23 +452,12 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
           </table>
         )}
       </div>
-
-      {/* Card grid for approved songs */}
       {approvedSongs.length > 0 && (
         <div className="fade-up-1">
-          <div className="section-header">
-            <span className="section-title">▶ Play Your Approved Songs</span>
-          </div>
+          <div className="section-header"><span className="section-title">▶ Play Your Approved Songs</span></div>
           <div className="songs-grid">
             {approvedSongs.map(s => (
-              <SongCard
-                key={s.id}
-                song={s}
-                onPlay={() => onPlay(s, approvedSongs)}
-                onLike={onLike}
-                liked={liked.includes(s.id)}
-                isPlaying={currentSong?.id === s.id}
-              />
+              <SongCard key={s.id} song={s} onPlay={() => onPlay(s, approvedSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />
             ))}
           </div>
         </div>
@@ -519,19 +466,16 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
   )
 }
 
-/* ═══════════════════════════════════════════════════
-   ALBUMS VIEW
-═══════════════════════════════════════════════════ */
+/* ─── ALBUMS VIEW ─── (unchanged from original, kept intact) ─── */
 function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong, liked, onLike }) {
-  const [mode, setMode]                 = useState('list')
+  const [mode, setMode]                   = useState('list')
   const [selectedAlbum, setSelectedAlbum] = useState(null)
-  const coverRef                        = useRef()
-  const [newAlbum, setNewAlbum]         = useState({ title:'', description:'', genre:'' })
-  const [coverFile, setCoverFile]       = useState(null)
-  const [coverPreview, setCoverPreview] = useState(null)
-  const [creating, setCreating]         = useState(false)
-  const [msg, setMsg]                   = useState(null)
-
+  const coverRef                          = useRef()
+  const [newAlbum, setNewAlbum]           = useState({ title:'', description:'', genre:'' })
+  const [coverFile, setCoverFile]         = useState(null)
+  const [coverPreview, setCoverPreview]   = useState(null)
+  const [creating, setCreating]           = useState(false)
+  const [msg, setMsg]                     = useState(null)
   const approvedSongs = songs.filter(s => s.status === 'approved')
 
   if (!isApproved) return (
@@ -552,9 +496,7 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
     if (newAlbum.genre)       fd.append('genre', newAlbum.genre)
     if (coverFile)            fd.append('cover', coverFile)
     try {
-      const res = await fetch(`${BASE}/api/albums`, {
-        method:'POST', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }, body: fd,
-      })
+      const res = await fetch(`${BASE}/api/albums`, { method:'POST', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }, body: fd })
       const data = await res.json()
       if (res.ok) {
         setMsg({ type:'success', text:'Album created!' })
@@ -569,9 +511,7 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
   async function togglePublish(album) {
     const endpoint = album.status === 'published' ? 'unpublish' : 'publish'
     try {
-      const res = await fetch(`${BASE}/api/albums/${album.id}/${endpoint}`, {
-        method:'POST', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }
-      })
+      const res = await fetch(`${BASE}/api/albums/${album.id}/${endpoint}`, { method:'POST', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` } })
       const data = await res.json()
       if (!res.ok) { alert(data.message); return }
       onRefresh()
@@ -581,20 +521,14 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
   async function deleteAlbum(album) {
     if (!confirm(`Delete "${album.title}"?`)) return
     try {
-      const res = await fetch(`${BASE}/api/albums/${album.id}`, {
-        method:'DELETE', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }
-      })
+      const res = await fetch(`${BASE}/api/albums/${album.id}`, { method:'DELETE', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` } })
       if (res.ok) onRefresh()
     } catch {}
   }
 
   async function addSongToAlbum(albumId, songId) {
     try {
-      const res = await fetch(`${BASE}/api/albums/${albumId}/songs`, {
-        method:'POST',
-        headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ songId }),
-      })
+      const res = await fetch(`${BASE}/api/albums/${albumId}/songs`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${localStorage.getItem('token')}` }, body: JSON.stringify({ songId }) })
       const data = await res.json()
       if (res.ok) onRefresh(); else alert(data.message)
     } catch {}
@@ -602,9 +536,7 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
 
   async function removeSongFromAlbum(albumId, songId) {
     try {
-      await fetch(`${BASE}/api/albums/${albumId}/songs/${songId}`, {
-        method:'DELETE', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }
-      })
+      await fetch(`${BASE}/api/albums/${albumId}/songs/${songId}`, { method:'DELETE', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` } })
       onRefresh()
     } catch {}
   }
@@ -615,7 +547,6 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
     const addableSongs = approvedSongs.filter(s => !trackIds.includes(s.id))
     const trackSongs   = (album.tracks||[]).sort((a,b)=>a.trackNo-b.trackNo).map(t=>t.song).filter(Boolean)
     const cUrl = p => p ? `${BASE}/uploads/covers/${p}` : null
-
     return (
       <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
         <div style={{ display:'flex', alignItems:'center', gap:12 }}>
@@ -623,11 +554,8 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
           <div style={{ fontFamily:'var(--font-display)', fontSize:24, letterSpacing:1 }}>{album.title}</div>
           <span className={`badge ${album.status==='published'?'badge-approved':'badge-pending'}`}>{album.status}</span>
         </div>
-
         <div className="card fade-up" style={{ display:'flex', gap:20, alignItems:'flex-start' }}>
-          <div style={{ width:100, height:100, borderRadius:10, flexShrink:0,
-            background: cUrl(album.coverPath) ? `url(${cUrl(album.coverPath)}) center/cover` : 'linear-gradient(135deg,#1a0505,#3d0808)',
-            display:'flex', alignItems:'center', justifyContent:'center', fontSize:32, opacity: cUrl(album.coverPath)?1:0.4 }}>
+          <div style={{ width:100, height:100, borderRadius:10, flexShrink:0, background: cUrl(album.coverPath) ? `url(${cUrl(album.coverPath)}) center/cover` : 'linear-gradient(135deg,#1a0505,#3d0808)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:32, opacity: cUrl(album.coverPath)?1:0.4 }}>
             {!cUrl(album.coverPath) && '💿'}
           </div>
           <div style={{ flex:1 }}>
@@ -642,23 +570,13 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
             <button className="btn btn-reject" style={{ fontSize:12 }} onClick={() => deleteAlbum(album)}>🗑 Delete</button>
           </div>
         </div>
-
         <div className="card fade-up-1">
           <div className="card-title" style={{ justifyContent:'space-between' }}>
             <span>🎵 Tracks ({(album.tracks||[]).length})</span>
-            {trackSongs.length > 0 && (
-              <button className="btn btn-red" style={{ padding:'5px 14px', fontSize:12 }}
-                onClick={() => onPlay(trackSongs[0], trackSongs)}>
-                ▶ Play Album
-              </button>
-            )}
+            {trackSongs.length > 0 && <button className="btn btn-red" style={{ padding:'5px 14px', fontSize:12 }} onClick={() => onPlay(trackSongs[0], trackSongs)}>▶ Play Album</button>}
           </div>
           {(album.tracks||[]).length === 0 ? (
-            <div className="empty-state" style={{ padding:'24px' }}>
-              <div className="empty-icon" style={{ fontSize:28 }}>♪</div>
-              <div className="empty-title">No tracks yet</div>
-              <div className="empty-desc">Add your approved songs below.</div>
-            </div>
+            <div className="empty-state" style={{ padding:'24px' }}><div className="empty-icon" style={{ fontSize:28 }}>♪</div><div className="empty-title">No tracks yet</div><div className="empty-desc">Add your approved songs below.</div></div>
           ) : (
             <table className="data-table">
               <thead><tr><th>#</th><th>Song</th><th>Genre</th><th></th></tr></thead>
@@ -668,16 +586,11 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
                   const isPlaying = currentSong?.id === s.id
                   return (
                     <tr key={t.id||t.songId} style={{ cursor:'pointer' }} onClick={() => onPlay(s, trackSongs)}>
-                      <td style={{ color: isPlaying?'#e74c3c':'var(--text-muted)', width:40 }}>
-                        {isPlaying ? '▶' : t.trackNo}
-                      </td>
+                      <td style={{ color: isPlaying?'#e74c3c':'var(--text-muted)', width:40 }}>{isPlaying ? '▶' : t.trackNo}</td>
                       <td style={{ color:'var(--text-primary)', fontWeight:500 }}>{s.title}</td>
                       <td>{s.genre||'—'}</td>
                       <td onClick={e=>e.stopPropagation()}>
-                        <button className="btn btn-reject" style={{ padding:'4px 10px', fontSize:11 }}
-                          onClick={() => removeSongFromAlbum(album.id, t.songId||s.id)}>
-                          Remove
-                        </button>
+                        <button className="btn btn-reject" style={{ padding:'4px 10px', fontSize:11 }} onClick={() => removeSongFromAlbum(album.id, t.songId||s.id)}>Remove</button>
                       </td>
                     </tr>
                   )
@@ -686,21 +599,14 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
             </table>
           )}
         </div>
-
         {addableSongs.length > 0 && (
           <div className="card fade-up-2">
             <div className="card-title">➕ Add Songs</div>
             <div style={{ display:'flex', flexDirection:'column', gap:8 }}>
               {addableSongs.map(s => (
                 <div key={s.id} style={{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'10px 0', borderBottom:'1px solid var(--border-subtle)' }}>
-                  <div>
-                    <div style={{ fontWeight:500, fontSize:14 }}>{s.title}</div>
-                    <div style={{ fontSize:12, color:'var(--text-muted)' }}>{s.genre||'No genre'}</div>
-                  </div>
-                  <button className="btn btn-approve" style={{ padding:'6px 14px', fontSize:12 }}
-                    onClick={() => addSongToAlbum(album.id, s.id)}>
-                    + Add
-                  </button>
+                  <div><div style={{ fontWeight:500, fontSize:14 }}>{s.title}</div><div style={{ fontSize:12, color:'var(--text-muted)' }}>{s.genre||'No genre'}</div></div>
+                  <button className="btn btn-approve" style={{ padding:'6px 14px', fontSize:12 }} onClick={() => addSongToAlbum(album.id, s.id)}>+ Add</button>
                 </div>
               ))}
             </div>
@@ -719,12 +625,10 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
         </div>
         <form onSubmit={createAlbum} style={{ display:'flex', flexDirection:'column', gap:18 }}>
           <div style={{ display:'flex', gap:16, alignItems:'flex-start' }}>
-            <div className="cover-drop-zone" style={{ width:120, height:120, backgroundImage:coverPreview?`url(${coverPreview})`:undefined, backgroundSize:'cover', backgroundPosition:'center' }}
-              onClick={() => coverRef.current.click()}>
+            <div className="cover-drop-zone" style={{ width:120, height:120, backgroundImage:coverPreview?`url(${coverPreview})`:undefined, backgroundSize:'cover', backgroundPosition:'center' }} onClick={() => coverRef.current.click()}>
               {!coverPreview && <div style={{ textAlign:'center' }}><div style={{ fontSize:28, opacity:0.3 }}>💿</div><div style={{ fontSize:11, color:'var(--text-muted)', marginTop:4 }}>Album Art</div></div>}
             </div>
-            <input ref={coverRef} type="file" accept="image/*" style={{ display:'none' }}
-              onChange={e => { const f=e.target.files[0]; if(f){setCoverFile(f);setCoverPreview(URL.createObjectURL(f))} }} />
+            <input ref={coverRef} type="file" accept="image/*" style={{ display:'none' }} onChange={e => { const f=e.target.files[0]; if(f){setCoverFile(f);setCoverPreview(URL.createObjectURL(f))} }} />
             <div style={{ flex:1, display:'flex', flexDirection:'column', gap:12 }}>
               <div className="form-group">
                 <label className="form-label">Album Title *</label>
@@ -754,17 +658,11 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
       <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-        <div style={{ fontSize:13, color:'var(--text-muted)' }}>
-          {albums.length} album{albums.length !== 1 ? 's' : ''} · {albums.filter(a=>a.status==='published').length} published
-        </div>
+        <div style={{ fontSize:13, color:'var(--text-muted)' }}>{albums.length} album{albums.length !== 1 ? 's' : ''} · {albums.filter(a=>a.status==='published').length} published</div>
         <button className="btn btn-red" onClick={() => setMode('create')}>+ Create Album</button>
       </div>
       {albums.length === 0 ? (
-        <div className="card fade-up"><div className="empty-state">
-          <div className="empty-icon">💿</div>
-          <div className="empty-title">No albums yet</div>
-          <div className="empty-desc">Create your first album to group your songs.</div>
-        </div></div>
+        <div className="card fade-up"><div className="empty-state"><div className="empty-icon">💿</div><div className="empty-title">No albums yet</div><div className="empty-desc">Create your first album to group your songs.</div></div></div>
       ) : (
         <div className="albums-grid fade-up">
           {albums.map(album => {
@@ -790,14 +688,67 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
   )
 }
 
-/* ─── ARTIST PROFILE ─── */
-function ArtistProfileView({ user, onLogout }) {
-  const fileRef = useRef()
+/* ═══════════════════════════════════════════════════
+   ARTIST PROFILE — with real save
+═══════════════════════════════════════════════════ */
+function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
+  const fileRef    = useRef()
+  const initials   = (user.username||'AR').slice(0,2).toUpperCase()
+  const avatarUrl  = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+  const statusColor = { approved:'#4cca7a', pending:'#ffaa44', rejected:'#ff6b6b' }[user.artistStatus] || '#ffaa44'
+
   const [avatarPreview, setAvatarPreview] = useState(null)
-  const [bio, setBio]         = useState(user.bio || '')
-  const [editBio, setEditBio] = useState(false)
-  const initials      = (user.username||'AR').slice(0,2).toUpperCase()
-  const statusColor   = { approved:'#4cca7a', pending:'#ffaa44', rejected:'#ff6b6b' }[user.artistStatus] || '#ffaa44'
+  const [username, setUsername]           = useState(user.username || '')
+  const [bio, setBio]                     = useState(user.bio || '')
+  const [editInfo, setEditInfo]           = useState(false)
+  const [saving, setSaving]               = useState(false)
+  const [msg, setMsg]                     = useState(null)
+
+  useEffect(() => {
+    setUsername(user.username || '')
+    setBio(user.bio || '')
+  }, [user.username, user.bio])
+
+  function handleAvatarChange(e) {
+    const f = e.target.files[0]
+    if (!f) return
+    setAvatarPreview(URL.createObjectURL(f))
+    saveProfile(f, null, null)
+  }
+
+  async function saveProfile(newAvatarFile, newUsername, newBio) {
+    setSaving(true); setMsg(null)
+    try {
+      const fd = new FormData()
+      if (newAvatarFile) fd.append('avatar', newAvatarFile)
+      if (newUsername !== null) fd.append('username', newUsername ?? username)
+      if (newBio !== null)      fd.append('bio', newBio ?? bio)
+
+      const res = await fetch(`${BASE}/api/auth/profile`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: fd,
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setMsg({ type: 'success', text: 'Profile saved!' })
+        onProfileUpdate(data.user)
+        setEditInfo(false)
+        setTimeout(() => setMsg(null), 3000)
+      } else {
+        setMsg({ type: 'error', text: data.message || 'Save failed.' })
+      }
+    } catch {
+      setMsg({ type: 'error', text: 'Network error.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleSaveInfo(e) {
+    e.preventDefault()
+    saveProfile(null, username, bio)
+  }
 
   return (
     <div className="profile-page fade-up">
@@ -805,11 +756,14 @@ function ArtistProfileView({ user, onLogout }) {
         <div className="profile-hero-bg" style={{ background:'linear-gradient(135deg, rgba(184,96,10,0.4) 0%, rgba(139,0,0,0.3) 60%, transparent 100%)' }} />
         <div className="profile-avatar-wrap">
           <div className="profile-avatar" style={{ background:'linear-gradient(135deg,#b8600a,#e8801a)' }} onClick={() => fileRef.current.click()}>
-            {avatarPreview ? <img src={avatarPreview} alt="avatar" style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} /> : <span className="profile-avatar-initials">{initials}</span>}
+            {(avatarPreview || avatarUrl)
+              ? <img src={avatarPreview || avatarUrl} alt="avatar" style={{ width:'100%', height:'100%', objectFit:'cover', borderRadius:'50%' }} />
+              : <span className="profile-avatar-initials">{initials}</span>
+            }
             <div className="profile-avatar-overlay">📷</div>
           </div>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={e => { const f=e.target.files[0]; if(f) setAvatarPreview(URL.createObjectURL(f)) }} />
-          <div className="profile-avatar-hint">Click to change photo</div>
+          <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={handleAvatarChange} />
+          <div className="profile-avatar-hint">{saving ? 'Saving...' : 'Click to change photo'}</div>
         </div>
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
@@ -821,14 +775,49 @@ function ArtistProfileView({ user, onLogout }) {
           <p className="profile-since">Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US',{year:'numeric',month:'long'}) : '—'}</p>
         </div>
       </div>
+
+      {msg && (
+        <div style={{ margin: '0 40px', padding: '12px 18px', borderRadius: 10, fontSize: 13,
+          background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+          color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b',
+          border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.3)' : 'rgba(231,76,60,0.3)'}` }}>
+          {msg.text}
+        </div>
+      )}
+
       <div className="profile-grid">
+        {/* ── Edit Info Card ── */}
         <div className="profile-section-card">
           <div className="profile-section-header">
             <span className="profile-section-title">Artist Bio</span>
-            <button className="btn btn-ghost" style={{ fontSize:12, padding:'5px 12px' }} onClick={() => setEditBio(e=>!e)}>{editBio?'✓ Save':'✎ Edit'}</button>
+            {!editInfo
+              ? <button className="btn btn-ghost" style={{ fontSize:12, padding:'5px 12px' }} onClick={() => setEditInfo(true)}>✎ Edit</button>
+              : <div style={{ display:'flex', gap:8 }}>
+                  <button className="btn btn-ghost" style={{ fontSize:12, padding:'5px 12px' }} onClick={() => { setEditInfo(false); setUsername(user.username); setBio(user.bio || '') }}>✕ Cancel</button>
+                  <button className="btn btn-red" style={{ fontSize:12, padding:'5px 14px' }} onClick={handleSaveInfo} disabled={saving}>
+                    {saving ? 'Saving…' : '✓ Save'}
+                  </button>
+                </div>
+            }
           </div>
-          {editBio ? <textarea className="form-textarea" placeholder="Describe your musical journey..." value={bio} onChange={e=>setBio(e.target.value)} style={{ minHeight:110 }} /> : <p className="profile-bio-text">{bio||<span style={{ color:'var(--text-muted)', fontStyle:'italic' }}>No bio yet.</span>}</p>}
+          {editInfo ? (
+            <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
+              <div className="form-group">
+                <label className="form-label">Display Name</label>
+                <input className="form-input" value={username} onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your artist name" />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Bio</label>
+                <textarea className="form-textarea" placeholder="Describe your musical journey..." value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight:110 }} maxLength={500} />
+                <span style={{ fontSize:11, color:'var(--text-muted)', textAlign:'right' }}>{bio.length}/500</span>
+              </div>
+            </div>
+          ) : (
+            <p className="profile-bio-text">{bio || <span style={{ color:'var(--text-muted)', fontStyle:'italic' }}>No bio yet. Click Edit to add one.</span>}</p>
+          )}
         </div>
+
+        {/* ── Account Details Card ── */}
         <div className="profile-section-card">
           <div className="profile-section-header"><span className="profile-section-title">Account Details</span></div>
           <div className="profile-info-rows">
@@ -846,6 +835,7 @@ function ArtistProfileView({ user, onLogout }) {
             ))}
           </div>
         </div>
+
         <div className="profile-section-card profile-placeholder-card">
           <div className="profile-section-header"><span className="profile-section-title">My Releases</span><span className="profile-coming-soon">Coming Soon</span></div>
           <div className="profile-placeholder-body"><div className="profile-placeholder-icon">🎵</div><div className="profile-placeholder-text">Your published albums and singles will appear here.</div></div>
@@ -855,6 +845,7 @@ function ArtistProfileView({ user, onLogout }) {
           <div className="profile-placeholder-body"><div className="profile-placeholder-icon">📊</div><div className="profile-placeholder-text">Play counts, listener demographics, and more.</div></div>
         </div>
       </div>
+
       <div style={{ padding:'0 32px 48px' }}>
         <button className="btn btn-reject" onClick={onLogout} style={{ padding:'13px 32px', fontSize:14, borderRadius:12 }}>← Log Out</button>
       </div>
@@ -862,7 +853,7 @@ function ArtistProfileView({ user, onLogout }) {
   )
 }
 
-/* ─── PLAYER BAR (same as UserDashboard) ─── */
+/* ─── PLAYER BAR ─── */
 function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   const audioRef                = useRef(null)
   const [playing, setPlaying]   = useState(false)
@@ -883,7 +874,6 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   }, [volume, muted])
 
   const fmt = s => (!s||isNaN(s)) ? '0:00' : `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`
-
   function togglePlay() {
     if (!audioRef.current) return
     if (playing) { audioRef.current.pause(); setPlaying(false) }
@@ -891,12 +881,9 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   }
 
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
-
   return (
     <div className="player-bar">
-      <audio
-        ref={audioRef}
-        src={`${BASE}/api/songs/stream/${song.filePath}`}
+      <audio ref={audioRef} src={`${BASE}/api/songs/stream/${song.filePath}`}
         onTimeUpdate={e => setCurrent(e.target.currentTime)}
         onLoadedMetadata={e => setDuration(e.target.duration)}
         onEnded={() => { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }}
@@ -913,30 +900,25 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
           {liked.includes(song.id) ? '♥' : '♡'}
         </button>
       </div>
-
       <div className="player-controls">
         <button className="player-btn" onClick={() => idx > 0 && onChangeSong(songs[idx-1])} disabled={idx === 0}>⏮</button>
         <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
         <button className="player-btn" onClick={() => idx < songs.length-1 && onChangeSong(songs[idx+1])} disabled={idx === songs.length-1}>⏭</button>
         <div className="player-progress">
           <span className="player-time">{fmt(current)}</span>
-          <input type="range" min={0} max={100}
-            value={duration ? (current/duration)*100 : 0}
+          <input type="range" min={0} max={100} value={duration ? (current/duration)*100 : 0}
             onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value/100)*duration }}
-            className="player-slider"
-          />
+            className="player-slider" />
           <span className="player-time">{fmt(duration)}</span>
         </div>
       </div>
-
       <div className="player-volume">
         <button className="player-btn" onClick={() => setMuted(m=>!m)}>
           {muted||volume===0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
         </button>
         <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
           onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
-          className="player-slider volume-slider"
-        />
+          className="player-slider volume-slider" />
         <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
       </div>
     </div>

@@ -3,30 +3,31 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
 import '../styles/Player.css'
 
-// BUG FIX #1: NAV now includes Playlists — was missing in the old version
 const NAV = [
   { icon: '⊞', label: 'Home',         view: 'home'         },
   { icon: '♪', label: 'Browse',       view: 'browse'       },
   { icon: '♡', label: 'Library',      view: 'library'      },
-  { icon: '≡', label: 'Playlists',    view: 'playlists'    },
+  { icon: '≡', label: 'Playlist',     view: 'playlist'     },
   { icon: '◎', label: 'Profile',      view: 'profile'      },
   { icon: '★', label: 'Subscription', view: 'subscription' },
 ]
 const BASE = 'http://localhost:5000'
+const authHdr = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 
 export default function UserDashboard() {
-  const navigate  = useNavigate()
-  const location  = useLocation()
+  const navigate = useNavigate()
+  const location = useLocation()
 
   const [view, setView]                 = useState('home')
   const [user, setUser]                 = useState(null)
   const [songs, setSongs]               = useState([])
-  const [playlists, setPlaylists]       = useState([])
+  const [playlist, setPlaylist]         = useState([])
   const [currentSong, setCurrentSong]   = useState(null)
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked]               = useState([])
   const [subStatus, setSubStatus]       = useState('free')
   const [subEndsAt, setSubEndsAt]       = useState(null)
+  const [ctxMenu, setCtxMenu]           = useState(null) // { x, y, song }
 
   useEffect(() => {
     const stored = localStorage.getItem('user')
@@ -35,42 +36,39 @@ export default function UserDashboard() {
     if (parsed.role !== 'user') { navigate('/login'); return }
     setUser(parsed)
     loadSongs()
-    loadPlaylists()
+    loadPlaylist()
     loadSubStatus()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
-
     if (location.state?.upgraded) {
       setView('subscription')
       navigate(location.pathname, { replace: true, state: {} })
     }
   }, [navigate]) // eslint-disable-line
 
+  // Close context menu on any outside click
+  useEffect(() => {
+    const close = () => setCtxMenu(null)
+    window.addEventListener('click', close)
+    return () => window.removeEventListener('click', close)
+  }, [])
+
   async function loadSongs() {
     try {
-      const res = await fetch(`${BASE}/api/songs/approved`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      })
+      const res = await fetch(`${BASE}/api/songs/approved`, { headers: authHdr() })
       if (res.ok) setSongs(await res.json())
     } catch {}
   }
 
-  async function loadPlaylists() {
+  async function loadPlaylist() {
     try {
-      // BUG FIX #2: server.js mounts at /api/playlist (no trailing s).
-      // The old code used /api/playlists which returned 404 every time,
-      // so playlists were always empty and the nav item appeared broken.
-      const res = await fetch(`${BASE}/api/playlist/my`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      })
-      if (res.ok) setPlaylists(await res.json())
+      const res = await fetch(`${BASE}/api/playlist/my`, { headers: authHdr() })
+      if (res.ok) setPlaylist(await res.json())
     } catch {}
   }
 
   async function loadSubStatus() {
     try {
-      const res = await fetch(`${BASE}/api/stripe/status`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      })
+      const res = await fetch(`${BASE}/api/stripe/status`, { headers: authHdr() })
       if (res.ok) {
         const data = await res.json()
         setSubStatus(data.status)
@@ -86,10 +84,7 @@ export default function UserDashboard() {
   function playSong(song, queue) {
     setCurrentSong(song)
     setCurrentQueue(queue || songs)
-    fetch(`${BASE}/api/songs/${song.id}/play`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-    }).catch(() => {})
+    fetch(`${BASE}/api/songs/${song.id}/play`, { method: 'POST', headers: authHdr() }).catch(() => {})
   }
 
   function toggleLike(songId) {
@@ -100,19 +95,59 @@ export default function UserDashboard() {
     })
   }
 
+  function handleProfileUpdate(updatedUser) {
+    const merged = { ...user, ...updatedUser }
+    setUser(merged)
+    localStorage.setItem('user', JSON.stringify(merged))
+  }
+
   function logout() { localStorage.clear(); navigate('/') }
+
+  function handleRightClick(e, song) {
+    e.preventDefault()
+    e.stopPropagation()
+    setCtxMenu({ x: e.clientX, y: e.clientY, song })
+  }
 
   if (!user) return null
   const initials   = (user.username || 'U').slice(0, 2).toUpperCase()
+  const avatarUrl  = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
   const likedSongs = songs.filter(s => liked.includes(s.id))
   const isPremium  = subStatus === 'premium'
 
   return (
     <div className="dash-shell">
+
+      {/* Global right-click context menu */}
+      {ctxMenu && (
+        <ContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          song={ctxMenu.song}
+          playlist={playlist}
+          liked={liked}
+          onPlay={() => { playSong(ctxMenu.song); setCtxMenu(null) }}
+          onLike={() => { toggleLike(ctxMenu.song.id); setCtxMenu(null) }}
+          onClose={() => setCtxMenu(null)}
+          onPlaylistChange={loadPlaylist}
+        />
+      )}
+
       <aside className="sidebar" style={{ paddingBottom: currentSong ? 88 : 24 }}>
         <div className="sidebar-logo">
-          <span className="logo-text">Synith AI</span>
-          <span className="role-badge user">Listener</span>
+          <div className="sidebar-logo-row">
+            <div>
+              <span className="logo-text">Synith AI</span>
+              <span className="role-badge user">Listener</span>
+            </div>
+            <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
+              {avatarUrl
+                ? <img src={avatarUrl} alt="avatar" className="sidebar-avatar-img" />
+                : <span className="sidebar-avatar-initials">{initials}</span>
+              }
+              {isPremium && <span className="sidebar-avatar-crown">👑</span>}
+            </button>
+          </div>
         </div>
         <nav className="sidebar-nav">
           {NAV.map(n => (
@@ -126,18 +161,6 @@ export default function UserDashboard() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">
-          <div className="user-info" style={{ cursor: 'pointer' }} onClick={() => setView('profile')}>
-            <div className="user-avatar">{initials}</div>
-            <div>
-              <div className="user-name">{user.username}</div>
-              {isPremium
-                ? <span style={{ fontSize: 10, color: '#ffcc44', fontWeight: 600 }}>👑 PREMIUM</span>
-                : <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>{user.email}</span>
-              }
-            </div>
-          </div>
-        </div>
       </aside>
 
       <div className="dash-main" style={{ marginBottom: currentSong ? 88 : 0 }}>
@@ -154,11 +177,11 @@ export default function UserDashboard() {
         </header>
 
         <div className="dash-content">
-          {view === 'home'         && <HomeView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} isPremium={isPremium} onUpgrade={() => setView('subscription')} />}
-          {view === 'browse'       && <BrowseView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} playlists={playlists} onPlaylistsChange={loadPlaylists} />}
-          {view === 'library'      && <LibraryView songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} />}
-          {view === 'playlists'    && <PlaylistsView playlists={playlists} songs={songs} onRefresh={loadPlaylists} onPlay={playSong} currentSong={currentSong} liked={liked} onLike={toggleLike} />}
-          {view === 'profile'      && <ProfileView user={user} onLogout={logout} isPremium={isPremium} onManageSub={() => setView('subscription')} />}
+          {view === 'home'         && <HomeView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} isPremium={isPremium} onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} />}
+          {view === 'browse'       && <BrowseView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} onRightClick={handleRightClick} />}
+          {view === 'library'      && <LibraryView songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike} currentSong={currentSong} onRightClick={handleRightClick} />}
+          {view === 'playlist'     && <PlaylistView playlist={playlist} songs={songs} onRefresh={loadPlaylist} onPlay={playSong} currentSong={currentSong} liked={liked} onLike={toggleLike} onRightClick={handleRightClick} />}
+          {view === 'profile'      && <ProfileView user={user} onLogout={logout} isPremium={isPremium} onManageSub={() => setView('subscription')} onProfileUpdate={handleProfileUpdate} />}
           {view === 'subscription' && <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />}
         </div>
       </div>
@@ -177,11 +200,132 @@ export default function UserDashboard() {
   )
 }
 
+/* ═══════════════════════════════════════════════════
+   RIGHT-CLICK CONTEXT MENU
+═══════════════════════════════════════════════════ */
+function ContextMenu({ x, y, song, playlist, liked, onPlay, onLike, onClose, onPlaylistChange }) {
+  const [sub, setSub]         = useState(false)
+  const [adding, setAdding]   = useState(null)
+  const [feedback, setFeedback] = useState('')
+
+  // Keep menu inside viewport
+  const menuX = Math.min(x, window.innerWidth  - 230)
+  const menuY = Math.min(y, window.innerHeight - 320)
+
+  async function addToPlaylist(playlistId) {
+    setAdding(playlistId); setFeedback('')
+    try {
+      const res = await fetch(`${BASE}/api/playlist/${playlistId}/songs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHdr() },
+        body: JSON.stringify({ songId: song.id }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setFeedback('✓ Added!')
+        onPlaylistChange()
+        setTimeout(onClose, 900)
+      } else {
+        setFeedback(data.message || 'Already in playlist')
+      }
+    } catch { setFeedback('Network error') }
+    finally { setAdding(null) }
+  }
+
+  async function createAndAdd() {
+    const name = prompt('New playlist name:')
+    if (!name?.trim()) return
+    try {
+      const r1 = await fetch(`${BASE}/api/playlist`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHdr() },
+        body: JSON.stringify({ name: name.trim() }),
+      })
+      const d1 = await r1.json()
+      if (!r1.ok) { setFeedback(d1.message); return }
+      onPlaylistChange()
+      await addToPlaylist(d1.playlist.id)
+    } catch { setFeedback('Network error') }
+  }
+
+  return (
+    <div
+      className="ctx-menu"
+      style={{ top: menuY, left: menuX }}
+      onClick={e => e.stopPropagation()}
+    >
+      {/* Song header */}
+      <div className="ctx-menu-header">
+        <div className="ctx-menu-title">{song.title}</div>
+        <div className="ctx-menu-artist">{song.artist?.username || '—'}</div>
+      </div>
+
+      <div className="ctx-menu-divider" />
+
+      <button className="ctx-menu-item" onClick={onPlay}>
+        <span>▶</span> Play Now
+      </button>
+
+      <button className="ctx-menu-item" onClick={onLike}>
+        <span>{liked.includes(song.id) ? '♥' : '♡'}</span>
+        {liked.includes(song.id) ? 'Remove from Liked' : 'Add to Liked Songs'}
+      </button>
+
+      <div className="ctx-menu-divider" />
+
+      {/* Add to playlist toggle */}
+      <button className="ctx-menu-item" onClick={e => { e.stopPropagation(); setSub(s => !s) }}>
+        <span>≡</span> Add to Playlist
+        <span style={{ marginLeft: 'auto', opacity: 0.45, fontSize: 10 }}>{sub ? '▲' : '▼'}</span>
+      </button>
+
+      {sub && (
+        <div className="ctx-menu-submenu">
+          {feedback && (
+            <div className={`ctx-menu-feedback ${feedback.startsWith('✓') ? 'ok' : 'err'}`}>
+              {feedback}
+            </div>
+          )}
+
+          {/* New playlist shortcut always at top */}
+          <button className="ctx-menu-item ctx-menu-item-sm ctx-menu-new" onClick={createAndAdd}>
+            <span>+</span> New Playlist
+          </button>
+
+          {playlist.length > 0 && <div className="ctx-menu-divider" style={{ margin: '2px 0' }} />}
+
+          {playlist.length === 0 ? (
+            <div className="ctx-menu-empty">No playlists yet</div>
+          ) : (
+            playlist.map(pl => (
+              <button
+                key={pl.id}
+                className="ctx-menu-item ctx-menu-item-sm"
+                onClick={() => addToPlaylist(pl.id)}
+                disabled={adding === pl.id}
+              >
+                <span>≡</span>
+                <span style={{ flex: 1, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pl.name}</span>
+                <span className="ctx-menu-count">{(pl.tracks || []).length}</span>
+                {adding === pl.id && <span style={{ fontSize: 10, opacity: 0.5 }}>...</span>}
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /* ─── SONG CARD ─── */
-function SongCard({ song, onPlay, onLike, liked, isPlaying, onAddToPlaylist }) {
+function SongCard({ song, onPlay, onLike, liked, isPlaying, onRightClick }) {
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   return (
-    <div className={`song-card ${isPlaying ? 'playing' : ''}`} onClick={() => onPlay(song)}>
+    <div
+      className={`song-card ${isPlaying ? 'playing' : ''}`}
+      onClick={() => onPlay(song)}
+      onContextMenu={e => onRightClick && onRightClick(e, song)}
+    >
       <div className="song-cover">
         {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="song-cover-placeholder">♪</div>}
         <div className="song-play-overlay">{isPlaying ? '⏸' : '▶'}</div>
@@ -191,101 +335,20 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying, onAddToPlaylist }) {
         <div className="song-artist">{song.artist?.username || 'Unknown'}</div>
         {song.genre && <div className="song-genre">{song.genre}</div>}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, position: 'absolute', top: 10, right: 10 }}>
-        <button className={`song-like-btn ${liked ? 'liked' : ''}`}
-          onClick={e => { e.stopPropagation(); onLike(song.id) }}>
-          {liked ? '♥' : '♡'}
-        </button>
-        {onAddToPlaylist && (
-          <button className="song-like-btn" title="Add to playlist"
-            onClick={e => { e.stopPropagation(); onAddToPlaylist(song) }}
-            style={{ fontSize: 13 }}>
-            +
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/* ─── ADD TO PLAYLIST MODAL ─── */
-function AddToPlaylistModal({ song, playlists, onClose, onAdded }) {
-  const [creating, setCreating] = useState(false)
-  const [newName, setNewName]   = useState('')
-  const [msg, setMsg]           = useState('')
-
-  async function addToExisting(playlistId) {
-    try {
-      const res = await fetch(`${BASE}/api/playlist/${playlistId}/songs`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ songId: song.id }),
-      })
-      const data = await res.json()
-      if (res.ok) { setMsg('Added!'); setTimeout(() => { onAdded(); onClose() }, 800) }
-      else setMsg(data.message || 'Failed.')
-    } catch { setMsg('Network error.') }
-  }
-
-  async function createAndAdd() {
-    if (!newName.trim()) return
-    try {
-      const r1 = await fetch(`${BASE}/api/playlist`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
-        body: JSON.stringify({ name: newName.trim() }),
-      })
-      const d1 = await r1.json()
-      if (!r1.ok) { setMsg(d1.message); return }
-      await addToExisting(d1.playlist.id)
-    } catch { setMsg('Network error.') }
-  }
-
-  return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" style={{ maxWidth: 380 }} onClick={e => e.stopPropagation()}>
-        <div className="modal-title">Add to Playlist</div>
-        <div style={{ fontSize: 13, color: 'var(--text-muted)', marginBottom: 4 }}>
-          Adding: <strong style={{ color: 'var(--text-primary)' }}>{song.title}</strong>
-        </div>
-
-        {msg && <div style={{ fontSize: 13, color: '#4cca7a', padding: '8px 12px', background: 'rgba(80,200,120,0.1)', borderRadius: 8, border: '1px solid rgba(80,200,120,0.2)' }}>{msg}</div>}
-
-        {playlists.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px', fontWeight: 600 }}>Your Playlists</div>
-            {playlists.map(pl => (
-              <button key={pl.id} className="btn btn-ghost" style={{ justifyContent: 'flex-start', padding: '10px 14px', fontSize: 13 }}
-                onClick={() => addToExisting(pl.id)}>
-                ≡ {pl.name} <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 11 }}>{(pl.tracks || []).length} songs</span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {!creating ? (
-          <button className="btn btn-ghost" style={{ justifyContent: 'center' }} onClick={() => setCreating(true)}>
-            + Create New Playlist
-          </button>
-        ) : (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input className="form-input" placeholder="Playlist name..." value={newName}
-              onChange={e => setNewName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && createAndAdd()} />
-            <button className="btn btn-red" onClick={createAndAdd}>Create</button>
-          </div>
-        )}
-
-        <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onClose}>Cancel</button>
-        </div>
-      </div>
+      <button
+        className={`song-like-btn ${liked ? 'liked' : ''}`}
+        style={{ position: 'absolute', top: 10, right: 10 }}
+        onClick={e => { e.stopPropagation(); onLike(song.id) }}
+      >
+        {liked ? '♥' : '♡'}
+      </button>
+      <div className="song-ctx-hint">Right-click for options</div>
     </div>
   )
 }
 
 /* ─── HOME ─── */
-function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgrade }) {
+function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgrade, onRightClick }) {
   const recent  = [...songs].slice(0, 6)
   const popular = [...songs].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 6)
   return (
@@ -321,13 +384,13 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
           <div className="fade-up-2">
             <div className="section-header"><span className="section-title">🔥 New Releases</span></div>
             <div className="songs-grid">
-              {recent.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />)}
+              {recent.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />)}
             </div>
           </div>
           <div className="fade-up-3">
             <div className="section-header"><span className="section-title">📈 Most Played</span></div>
             <div className="songs-grid">
-              {popular.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />)}
+              {popular.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />)}
             </div>
           </div>
         </>
@@ -337,10 +400,9 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
 }
 
 /* ─── BROWSE ─── */
-function BrowseView({ songs, liked, onPlay, onLike, currentSong, playlists, onPlaylistsChange }) {
-  const [search, setSearch]     = useState('')
-  const [genre, setGenre]       = useState('')
-  const [addModal, setAddModal] = useState(null)
+function BrowseView({ songs, liked, onPlay, onLike, currentSong, onRightClick }) {
+  const [search, setSearch] = useState('')
+  const [genre, setGenre]   = useState('')
   const genres   = [...new Set(songs.map(s => s.genre).filter(Boolean))]
   const filtered = songs.filter(s =>
     (!search || s.title.toLowerCase().includes(search.toLowerCase()) || (s.artist?.username || '').toLowerCase().includes(search.toLowerCase())) &&
@@ -348,16 +410,15 @@ function BrowseView({ songs, liked, onPlay, onLike, currentSong, playlists, onPl
   )
   return (
     <>
-      {addModal && (
-        <AddToPlaylistModal song={addModal} playlists={playlists}
-          onClose={() => setAddModal(null)} onAdded={onPlaylistsChange} />
-      )}
-      <div className="fade-up" style={{ display: 'flex', gap: 12, marginBottom: 8 }}>
+      <div className="fade-up" style={{ display: 'flex', gap: 12, marginBottom: 4 }}>
         <input className="form-input" placeholder="Search songs or artists..." value={search} onChange={e => setSearch(e.target.value)} />
         <select className="form-select" value={genre} onChange={e => setGenre(e.target.value)} style={{ minWidth: 140 }}>
           <option value="">All Genres</option>
           {genres.map(g => <option key={g} value={g}>{g}</option>)}
         </select>
+      </div>
+      <div className="browse-tip fade-up">
+        <span>💡</span> Right-click any song to add it to a playlist
       </div>
       {filtered.length === 0 ? (
         <div className="card fade-up"><div className="empty-state">
@@ -370,7 +431,7 @@ function BrowseView({ songs, liked, onPlay, onLike, currentSong, playlists, onPl
           {filtered.map(s => (
             <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
               liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id}
-              onAddToPlaylist={setAddModal} />
+              onRightClick={onRightClick} />
           ))}
         </div>
       )}
@@ -379,7 +440,7 @@ function BrowseView({ songs, liked, onPlay, onLike, currentSong, playlists, onPl
 }
 
 /* ─── LIBRARY ─── */
-function LibraryView({ songs, liked, onPlay, onLike, currentSong }) {
+function LibraryView({ songs, liked, onPlay, onLike, currentSong, onRightClick }) {
   return (
     <>
       <div className="section-header fade-up"><span className="section-title">♥ Liked Songs</span></div>
@@ -391,7 +452,7 @@ function LibraryView({ songs, liked, onPlay, onLike, currentSong }) {
         </div></div>
       ) : (
         <div className="songs-grid fade-up-1">
-          {songs.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />)}
+          {songs.map(s => <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />)}
         </div>
       )}
     </>
@@ -399,9 +460,9 @@ function LibraryView({ songs, liked, onPlay, onLike, currentSong }) {
 }
 
 /* ═══════════════════════════════════════════════════
-   PLAYLISTS VIEW
+   PLAYLIST VIEW
 ═══════════════════════════════════════════════════ */
-function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked, onLike }) {
+function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, onLike, onRightClick }) {
   const [mode, setMode]         = useState('list')
   const [selected, setSelected] = useState(null)
   const [newName, setNewName]   = useState('')
@@ -409,7 +470,7 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
   const [newVis, setNewVis]     = useState('private')
   const [creating, setCreating] = useState(false)
   const [msg, setMsg]           = useState(null)
-  const [addModal, setAddModal] = useState(null)
+  const [showAddSongs, setShowAddSongs] = useState(false)
 
   async function createPlaylist(e) {
     e.preventDefault()
@@ -418,7 +479,7 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
     try {
       const res = await fetch(`${BASE}/api/playlist`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ name: newName.trim(), description: newDesc, visibility: newVis }),
       })
       const data = await res.json()
@@ -437,9 +498,7 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
   async function deletePlaylist(pl) {
     if (!confirm(`Delete "${pl.name}"?`)) return
     try {
-      await fetch(`${BASE}/api/playlist/${pl.id}`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      })
+      await fetch(`${BASE}/api/playlist/${pl.id}`, { method: 'DELETE', headers: authHdr() })
       onRefresh()
       if (selected?.id === pl.id) { setSelected(null); setMode('list') }
     } catch {}
@@ -447,31 +506,43 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
 
   async function removeSong(playlistId, songId) {
     try {
-      await fetch(`${BASE}/api/playlist/${playlistId}/songs/${songId}`, {
-        method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-      })
+      await fetch(`${BASE}/api/playlist/${playlistId}/songs/${songId}`, { method: 'DELETE', headers: authHdr() })
       onRefresh()
     } catch {}
   }
 
+  // ── PLAYLIST DETAIL VIEW ──────────────────────────────────
   if (mode === 'view' && selected) {
-    const pl         = playlists.find(p => p.id === selected.id) || selected
+    const pl         = playlist.find(p => p.id === selected.id) || selected
     const tracks     = (pl.tracks || []).sort((a, b) => a.position - b.position)
     const trackSongs = tracks.map(t => t.song).filter(Boolean)
+    const trackIds   = tracks.map(t => t.songId || t.song?.id)
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {addModal && (
-          <AddToPlaylistModal song={addModal} playlists={playlists}
-            onClose={() => setAddModal(null)} onAdded={onRefresh} />
+
+        {showAddSongs && (
+          <AddSongsBrowser
+            songs={songs}
+            trackIds={trackIds}
+            playlistId={pl.id}
+            onClose={() => setShowAddSongs(false)}
+            onAdded={() => { onRefresh(); setShowAddSongs(false) }}
+          />
         )}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
             onClick={() => { setMode('list'); setSelected(null) }}>← Back</button>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, letterSpacing: 1 }}>{pl.name}</div>
           <span className="badge badge-pending" style={{ fontSize: 10 }}>{pl.visibility}</span>
-          <button className="btn btn-reject" style={{ marginLeft: 'auto', padding: '6px 12px', fontSize: 12 }}
-            onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+            <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
+              onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
+            <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
+              onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
+          </div>
         </div>
 
         {pl.description && <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{pl.description}</p>}
@@ -482,7 +553,8 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
             <div className="empty-state">
               <div className="empty-icon">♪</div>
               <div className="empty-title">Empty playlist</div>
-              <div className="empty-desc">Go to Browse and tap + on songs to add them here.</div>
+              <div className="empty-desc">Click <strong>+ Add Songs</strong> above, or right-click any song in Browse.</div>
+              <button className="btn btn-red" style={{ marginTop: 8 }} onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
             </div>
           ) : (
             <>
@@ -497,7 +569,9 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
                     const s = t.song; if (!s) return null
                     const isPlaying = currentSong?.id === s.id
                     return (
-                      <tr key={t.id} style={{ cursor: 'pointer' }} onClick={() => onPlay(s, trackSongs)}>
+                      <tr key={t.id} style={{ cursor: 'pointer' }}
+                        onClick={() => onPlay(s, trackSongs)}
+                        onContextMenu={e => onRightClick && onRightClick(e, s)}>
                         <td style={{ color: 'var(--text-muted)', width: 36 }}>
                           {isPlaying ? <span style={{ color: '#e74c3c' }}>▶</span> : i + 1}
                         </td>
@@ -505,7 +579,7 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
                         <td>{s.artist?.username || '—'}</td>
                         <td>{s.genre || '—'}</td>
                         <td onClick={e => e.stopPropagation()}>
-                          <div style={{ display: 'flex', gap: 6 }}>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <button className={`player-like ${liked.includes(s.id) ? 'liked' : ''}`}
                               style={{ fontSize: 14 }} onClick={() => onLike(s.id)}>
                               {liked.includes(s.id) ? '♥' : '♡'}
@@ -526,6 +600,7 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
     )
   }
 
+  // ── CREATE FORM ───────────────────────────────────────────
   if (mode === 'create') {
     return (
       <div className="card fade-up" style={{ maxWidth: 480 }}>
@@ -546,11 +621,18 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
           <div className="form-group">
             <label className="form-label">Visibility</label>
             <select className="form-select" value={newVis} onChange={e => setNewVis(e.target.value)}>
-              <option value="private">🔒 Private</option>
-              <option value="public">🌐 Public</option>
+              <option value="private">🔒 Private — only you</option>
+              <option value="public">🌐 Public — everyone</option>
             </select>
           </div>
-          {msg && <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 13, background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)', color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b', border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}` }}>{msg.text}</div>}
+          {msg && (
+            <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 13,
+              background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+              color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b',
+              border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}` }}>
+              {msg.text}
+            </div>
+          )}
           <button className="btn btn-red" type="submit" disabled={creating} style={{ alignSelf: 'flex-start' }}>
             {creating ? 'Creating...' : '+ Create Playlist'}
           </button>
@@ -559,26 +641,33 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
     )
   }
 
+  // ── PLAYLIST LIST ─────────────────────────────────────────
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          {playlists.length} playlist{playlists.length !== 1 ? 's' : ''}
+          {playlist.length} playlist{playlist.length !== 1 ? 's' : ''}
         </div>
         <button className="btn btn-red" onClick={() => setMode('create')}>+ New Playlist</button>
       </div>
 
-      {playlists.length === 0 ? (
+      {playlist.length === 0 ? (
         <div className="card fade-up">
           <div className="empty-state">
             <div className="empty-icon">≡</div>
             <div className="empty-title">No playlists yet</div>
-            <div className="empty-desc">Create your first playlist and add songs from the Browse page.</div>
+            <div className="empty-desc">
+              Create a playlist, then right-click any song in Browse or Home to add it.
+            </div>
+            <button className="btn btn-red" style={{ marginTop: 8 }} onClick={() => setMode('create')}>
+              + Create Playlist
+            </button>
           </div>
         </div>
       ) : (
-        <div className="playlists-list fade-up">
-          {playlists.map(pl => {
+        /* BUG FIX: was .playlist-list — CSS class is .playlist-list (no trailing s) */
+        <div className="playlist-list fade-up">
+          {playlist.map(pl => {
             const count = (pl.tracks || []).length
             const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
             const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
@@ -592,7 +681,8 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
                   <div className="playlist-row-meta">{count} song{count !== 1 ? 's' : ''} · {pl.visibility}</div>
                   {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
                 </div>
-                <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
+                <button className="btn btn-ghost"
+                  style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
                   onClick={e => { e.stopPropagation(); setSelected(pl); setMode('view') }}>
                   Open →
                 </button>
@@ -605,13 +695,172 @@ function PlaylistsView({ playlists, songs, onRefresh, onPlay, currentSong, liked
   )
 }
 
+/* ═══════════════════════════════════════════════════
+   ADD SONGS BROWSER MODAL
+═══════════════════════════════════════════════════ */
+function AddSongsBrowser({ songs, trackIds, playlistId, onClose, onAdded }) {
+  const [search, setSearch] = useState('')
+  const [genre, setGenre]   = useState('')
+  const [adding, setAdding] = useState(null)
+  const [added, setAdded]   = useState([])
+  const [errors, setErrors] = useState({})
+  const genres = [...new Set(songs.map(s => s.genre).filter(Boolean))]
+
+  const available = songs.filter(s =>
+    !trackIds.includes(s.id) &&
+    !added.includes(s.id) &&
+    (!search || s.title.toLowerCase().includes(search.toLowerCase()) || (s.artist?.username || '').toLowerCase().includes(search.toLowerCase())) &&
+    (!genre  || s.genre === genre)
+  )
+
+  async function addSong(song) {
+    setAdding(song.id)
+    setErrors(p => ({ ...p, [song.id]: null }))
+    try {
+      const res = await fetch(`${BASE}/api/playlist/${playlistId}/songs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHdr() },
+        body: JSON.stringify({ songId: song.id }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setAdded(p => [...p, song.id])
+        onAdded()
+      } else {
+        setErrors(p => ({ ...p, [song.id]: data.message || 'Failed' }))
+      }
+    } catch {
+      setErrors(p => ({ ...p, [song.id]: 'Network error' }))
+    } finally {
+      setAdding(null)
+    }
+  }
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal"
+        style={{ maxWidth: 580, maxHeight: '82vh', display: 'flex', flexDirection: 'column', gap: 16 }}
+        onClick={e => e.stopPropagation()}>
+
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="modal-title">+ Add Songs</div>
+          <button className="btn btn-ghost" style={{ padding: '6px 12px', fontSize: 12 }} onClick={onClose}>✕ Close</button>
+        </div>
+
+        {/* Search + genre filter */}
+        <div style={{ display: 'flex', gap: 10 }}>
+          <input className="form-input" placeholder="Search songs or artists..." value={search}
+            onChange={e => setSearch(e.target.value)} style={{ flex: 1 }} autoFocus />
+          <select className="form-select" value={genre} onChange={e => setGenre(e.target.value)} style={{ minWidth: 130 }}>
+            <option value="">All Genres</option>
+            {genres.map(g => <option key={g} value={g}>{g}</option>)}
+          </select>
+        </div>
+
+        {/* Added count */}
+        {added.length > 0 && (
+          <div className="add-songs-count">
+            ✓ {added.length} song{added.length !== 1 ? 's' : ''} added to playlist
+          </div>
+        )}
+
+        {/* Song list */}
+        <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {available.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '40px 16px', color: 'var(--text-muted)', fontSize: 14 }}>
+              {songs.length === 0
+                ? 'No approved songs available yet.'
+                : search || genre
+                  ? 'No songs match your search.'
+                  : 'All available songs are already in this playlist! 🎉'}
+            </div>
+          ) : (
+            available.map(s => {
+              const coverUrl = s.coverPath ? `${BASE}/uploads/covers/${s.coverPath}` : null
+              const isAdding = adding === s.id
+              const err = errors[s.id]
+              return (
+                <div key={s.id} className="add-song-row">
+                  <div className="add-song-cover"
+                    style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
+                    {!coverUrl && <span style={{ opacity: 0.3, fontSize: 18 }}>♪</span>}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="add-song-title">{s.title}</div>
+                    <div className="add-song-meta">
+                      {s.artist?.username || '—'}{s.genre ? ` · ${s.genre}` : ''}
+                    </div>
+                    {err && <div style={{ fontSize: 11, color: '#ff6b6b', marginTop: 2 }}>{err}</div>}
+                  </div>
+                  <button
+                    className="btn btn-approve"
+                    style={{ padding: '7px 18px', fontSize: 12, flexShrink: 0 }}
+                    onClick={() => addSong(s)}
+                    disabled={isAdding}
+                  >
+                    {isAdding ? '...' : '+ Add'}
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        <div className="modal-actions">
+          <button className="btn btn-red" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ─── PROFILE ─── */
-function ProfileView({ user, onLogout, isPremium, onManageSub }) {
-  const fileRef = useRef()
+function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }) {
+  const fileRef   = useRef()
+  const initials  = (user.username || 'U').slice(0, 2).toUpperCase()
+  const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+
   const [avatarPreview, setAvatarPreview] = useState(null)
-  const [bio, setBio]         = useState(user.bio || '')
-  const [editBio, setEditBio] = useState(false)
-  const initials = (user.username || 'U').slice(0, 2).toUpperCase()
+  const [username, setUsername]           = useState(user.username || '')
+  const [bio, setBio]                     = useState(user.bio || '')
+  const [editInfo, setEditInfo]           = useState(false)
+  const [saving, setSaving]               = useState(false)
+  const [msg, setMsg]                     = useState(null)
+
+  useEffect(() => {
+    setUsername(user.username || '')
+    setBio(user.bio || '')
+  }, [user.username, user.bio])
+
+  function handleAvatarChange(e) {
+    const f = e.target.files[0]; if (!f) return
+    setAvatarPreview(URL.createObjectURL(f))
+    saveProfile(f, null, null)
+  }
+
+  async function saveProfile(newAvatarFile, newUsername, newBio) {
+    setSaving(true); setMsg(null)
+    try {
+      const fd = new FormData()
+      if (newAvatarFile) fd.append('avatar', newAvatarFile)
+      if (newUsername !== null) fd.append('username', newUsername ?? username)
+      if (newBio !== null)      fd.append('bio', newBio ?? bio)
+      const res = await fetch(`${BASE}/api/auth/profile`, {
+        method: 'PUT', headers: authHdr(), body: fd,
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setMsg({ type: 'success', text: 'Profile saved!' })
+        onProfileUpdate(data.user)
+        setEditInfo(false)
+        setTimeout(() => setMsg(null), 3000)
+      } else {
+        setMsg({ type: 'error', text: data.message || 'Save failed.' })
+      }
+    } catch { setMsg({ type: 'error', text: 'Network error.' }) }
+    finally { setSaving(false) }
+  }
 
   return (
     <div className="profile-page fade-up">
@@ -619,15 +868,14 @@ function ProfileView({ user, onLogout, isPremium, onManageSub }) {
         <div className="profile-hero-bg" />
         <div className="profile-avatar-wrap">
           <div className="profile-avatar" onClick={() => fileRef.current.click()}>
-            {avatarPreview
-              ? <img src={avatarPreview} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+            {(avatarPreview || avatarUrl)
+              ? <img src={avatarPreview || avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
               : <span className="profile-avatar-initials">{initials}</span>
             }
             <div className="profile-avatar-overlay">📷</div>
           </div>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
-            onChange={e => { const f = e.target.files[0]; if (f) setAvatarPreview(URL.createObjectURL(f)) }} />
-          <div className="profile-avatar-hint">Click to change photo</div>
+          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarChange} />
+          <div className="profile-avatar-hint">{saving ? 'Saving...' : 'Click to change photo'}</div>
         </div>
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
@@ -640,16 +888,46 @@ function ProfileView({ user, onLogout, isPremium, onManageSub }) {
         </div>
       </div>
 
+      {msg && (
+        <div style={{ margin: '0 40px', padding: '12px 18px', borderRadius: 10, fontSize: 13,
+          background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+          color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b',
+          border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.3)' : 'rgba(231,76,60,0.3)'}` }}>
+          {msg.text}
+        </div>
+      )}
+
       <div className="profile-grid">
         <div className="profile-section-card">
           <div className="profile-section-header">
             <span className="profile-section-title">About Me</span>
-            <button className="btn btn-ghost" style={{ fontSize: 12, padding: '5px 12px' }} onClick={() => setEditBio(e => !e)}>{editBio ? '✓ Save' : '✎ Edit'}</button>
+            {!editInfo
+              ? <button className="btn btn-ghost" style={{ fontSize: 12, padding: '5px 12px' }} onClick={() => setEditInfo(true)}>✎ Edit</button>
+              : <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn btn-ghost" style={{ fontSize: 12, padding: '5px 12px' }}
+                    onClick={() => { setEditInfo(false); setUsername(user.username); setBio(user.bio || '') }}>✕ Cancel</button>
+                  <button className="btn btn-red" style={{ fontSize: 12, padding: '5px 14px' }}
+                    onClick={() => saveProfile(null, username, bio)} disabled={saving}>
+                    {saving ? 'Saving…' : '✓ Save'}
+                  </button>
+                </div>
+            }
           </div>
-          {editBio
-            ? <textarea className="form-textarea" placeholder="Write something about yourself..." value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight: 100 }} />
-            : <p className="profile-bio-text">{bio || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No bio yet.</span>}</p>
-          }
+          {editInfo ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="form-group">
+                <label className="form-label">Display Name</label>
+                <input className="form-input" value={username} onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your name" />
+              </div>
+              <div className="form-group">
+                <label className="form-label">Bio</label>
+                <textarea className="form-textarea" placeholder="Write something about yourself…" value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight: 100 }} maxLength={500} />
+                <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
+              </div>
+            </div>
+          ) : (
+            <p className="profile-bio-text">{bio || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No bio yet.</span>}</p>
+          )}
         </div>
 
         <div className="profile-section-card">
@@ -678,7 +956,6 @@ function ProfileView({ user, onLogout, isPremium, onManageSub }) {
           <div className="profile-section-header"><span className="profile-section-title">Favourite Albums</span><span className="profile-coming-soon">Coming Soon</span></div>
           <div className="profile-placeholder-body"><div className="profile-placeholder-icon">💿</div><div className="profile-placeholder-text">Save albums you love here.</div></div>
         </div>
-
         <div className="profile-section-card profile-placeholder-card">
           <div className="profile-section-header"><span className="profile-section-title">Listening Stats</span><span className="profile-coming-soon">Coming Soon</span></div>
           <div className="profile-placeholder-body"><div className="profile-placeholder-icon">📊</div><div className="profile-placeholder-text">Your top songs, genres, and artists.</div></div>
@@ -703,9 +980,9 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
     if (isPremium) return
     setLoading(true); setError('')
     try {
+      // BUG FIX: was /api/stripe/checkout — correct endpoint is /create-checkout-session
       const res = await fetch(`${BASE}/api/stripe/create-checkout-session`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHdr() },
       })
       const data = await res.json()
       if (!res.ok) { setError(data.message || 'Failed.'); return }
@@ -718,8 +995,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
     setPortalLoading(true); setError('')
     try {
       const res = await fetch(`${BASE}/api/stripe/portal`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...authHdr() },
       })
       const data = await res.json()
       if (!res.ok) { setError(data.message || 'Failed.'); return }
@@ -756,6 +1032,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
             {!isPremium ? <div className="sub-current-badge">✓ Current Plan</div> : <div className="sub-current-badge" style={{ opacity: 0.4 }}>Basic</div>}
           </div>
         </div>
+
         <div className={`sub-plan-card sub-plan-premium ${isPremium ? 'sub-plan-current' : ''}`}>
           <div className="sub-plan-badge">MOST POPULAR</div>
           <div className="sub-plan-label" style={{ color: '#ffcc44' }}>👑 PREMIUM</div>
@@ -836,6 +1113,7 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   }, [volume, muted])
 
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
   function togglePlay() {
     if (!audioRef.current) return
     if (playing) { audioRef.current.pause(); setPlaying(false) }
@@ -843,6 +1121,7 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   }
 
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
+
   return (
     <div className="player-bar">
       <audio ref={audioRef}

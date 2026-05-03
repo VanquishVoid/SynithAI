@@ -8,7 +8,7 @@ const router = express.Router();
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
 
 // ─── POST /api/stripe/checkout ───────────────────────────────
-router.post("/checkout", verifyToken, async (req, res) => {
+router.post("/create-checkout-session", verifyToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id);
     if (!user) return res.status(404).json({ message: "User not found." });
