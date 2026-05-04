@@ -86,13 +86,25 @@ export default function AdminDashboard() {
 
   if (!user) return null
   const initials = (user.username || 'AD').slice(0, 2).toUpperCase()
+  const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
 
   return (
     <div className="dash-shell">
       <aside className="sidebar">
         <div className="sidebar-logo">
-          <span className="logo-text">Synith AI</span>
-          <span className="role-badge admin">Admin</span>
+          <div className="sidebar-logo-row">
+            <div>
+              <span className="logo-text">Synith AI</span>
+              <span className="role-badge admin">Admin</span>
+            </div>
+            <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="avatar" className="sidebar-avatar-img" />
+              ) : (
+                <span className="sidebar-avatar-initials">{initials}</span>
+              )}
+            </button>
+          </div>
         </div>
         <nav className="sidebar-nav">
           {NAV.map(n => (
@@ -105,21 +117,13 @@ export default function AdminDashboard() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer">
-          <div className="user-info">
-            <div className="user-avatar" style={{ background:'linear-gradient(135deg,#1a4fa0,#3a80e0)' }}>{initials}</div>
-            <div>
-              <div className="user-name">{user.username}</div>
-              <div className="user-email">{user.email}</div>
-            </div>
-          </div>
-          <button className="logout-btn" onClick={logout}>← Log out</button>
-        </div>
       </aside>
 
       <div className="dash-main">
         <header className="topbar">
-          <span className="topbar-title">{NAV.find(n => n.view === view)?.label}</span>
+          <span className="topbar-title">
+            {view === 'profile' ? 'Admin Profile' : NAV.find(n => n.view === view)?.label}
+          </span>
           <div className="topbar-right">
             {actionMsg && <span style={{ fontSize:12, color:'#4cca7a', padding:'4px 12px', background:'rgba(80,200,120,0.1)', borderRadius:6 }}>{actionMsg}</span>}
             <span className="badge badge-admin"><span className="badge-dot"/>Admin</span>
@@ -131,6 +135,7 @@ export default function AdminDashboard() {
           {view === 'apps'     && <ApplicationsView apps={applications} onAction={appAction} selected={selectedApp} onSelect={setSelectedApp} />}
           {view === 'songs'    && <SongReviewsView songs={pendingSongs} onAction={songAction} />}
           {view === 'users'    && <AllUsersView users={allUsers} />}
+          {view === 'profile'  && <AdminProfileView user={user} onLogout={logout} onBack={() => setView('overview')} />}
         </div>
       </div>
     </div>
@@ -144,6 +149,78 @@ function NotifBadge({ count, color }) {
       fontSize:10, fontWeight:700, flexShrink:0 }}>
       {count}
     </span>
+  )
+}
+
+/* ─── ADMIN PROFILE ─── */
+function AdminProfileView({ user, onLogout, onBack }) {
+  const initials = (user.username || 'AD').slice(0, 2).toUpperCase()
+  const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+
+  return (
+    <div className="profile-page fade-up">
+      <div className="profile-hero">
+        <div className="profile-hero-bg" />
+        <div className="profile-avatar-wrap">
+          <div className="profile-avatar">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+            ) : (
+              <span className="profile-avatar-initials">{initials}</span>
+            )}
+          </div>
+        </div>
+        <div className="profile-hero-info">
+          <h1 className="profile-username">{user.username}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+            <span className="badge badge-admin"><span className="badge-dot" />Admin</span>
+          </div>
+          <p className="profile-email">{user.email}</p>
+          <p className="profile-since">Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : '—'}</p>
+        </div>
+      </div>
+
+      <div className="profile-grid">
+        <div className="profile-section-card">
+          <div className="profile-section-header">
+            <span className="profile-section-title">Account Details</span>
+          </div>
+          <div className="profile-info-rows">
+            {[
+              { label: 'Username', value: user.username },
+              { label: 'Email', value: user.email },
+              { label: 'Account Type', value: 'Administrator' },
+              { label: 'Member Since', value: user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—' },
+            ].map(r => (
+              <div className="profile-info-row" key={r.label}>
+                <span className="profile-info-label">{r.label}</span>
+                <span className="profile-info-value">{r.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="profile-section-card profile-placeholder-card">
+          <div className="profile-section-header">
+            <span className="profile-section-title">Admin Console</span>
+            <span className="profile-coming-soon">Active</span>
+          </div>
+          <div className="profile-placeholder-body">
+            <div className="profile-placeholder-icon">⚙</div>
+            <div className="profile-placeholder-text">You have full control over the Synith AI platform.</div>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ padding: '0 40px 48px', display: 'flex', gap: 12 }}>
+        <button className="btn btn-reject" onClick={onLogout} style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
+          ← Log Out
+        </button>
+        <button className="btn btn-ghost" onClick={onBack} style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
+          ← Back to Dashboard
+        </button>
+      </div>
+    </div>
   )
 }
 
