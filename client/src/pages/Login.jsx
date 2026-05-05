@@ -42,11 +42,11 @@ export default function Login() {
       const role = data.user.role;
       
       if (role === "admin") {
-        navigate("/dashboard/admin");
+        navigate("/admin");
       } else if (role === "artist") {
-        navigate("/dashboard/artist");
+        navigate("/artist");
       } else {
-        navigate("/dashboard/listener");
+        navigate("/home");
       }
       
     } catch (err) {
