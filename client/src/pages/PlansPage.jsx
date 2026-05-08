@@ -4,21 +4,21 @@ import '../styles/LandingPage.css'
 
 const PLANS = [
   {
-    name: 'Free',
+    name: 'Standard',
     price: '₱0',
     period: 'forever',
     tag: 'BASIC',
-    features: ['Explore all genres', 'Limited skips', 'Ads supported', 'Standard audio quality', 'Stream all public songs'],
+    features: ['Explore all genres', 'Limited skips and plays', 'Ads supporter', 'Standard audio quality', 'Stream all public songs'],
     cta: 'Start Free',
     primary: false,
   },
   {
-    name: 'Premium',
+    name: 'Elite',
     price: '₱199',
     period: 'per month',
     tag: 'MOST POPULAR',
-    features: ['Unlimited streaming', 'Offline listening', 'No ads, ever', 'HD audio quality', 'Priority support'],
-    cta: 'Get Premium',
+    features: ['Unlimited streaming', 'Voice DJ', 'No ads', 'HD audio quality', 'Elite Badge on profile'],
+    cta: 'Get Elite',
     primary: true,
   },
 ]
@@ -81,21 +81,6 @@ export default function PlansPage() {
         </section>
 
         <div className="ip-divider" />
-
-        {/* ── FAQ ── */}
-        <section className="ip-section ip-section--narrow">
-          <header className="ip-section__hd">
-            <h2 className="ip-section__title">Frequently Asked Questions</h2>
-          </header>
-          <div className="ip-faq-list">
-            {FAQS.map((faq, i) => (
-              <div className="ip-faq-item" key={i}>
-                <h4 className="ip-faq-item__q">{faq.q}</h4>
-                <p className="ip-faq-item__a">{faq.a}</p>
-              </div>
-            ))}
-          </div>
-        </section>
 
       </main>
     </>

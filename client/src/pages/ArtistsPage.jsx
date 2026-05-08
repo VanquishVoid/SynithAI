@@ -3,10 +3,10 @@ import Navbar from './Navbar'
 import '../styles/LandingPage.css'
 
 const ARTISTS = [
-  { name: 'Nova Reign',       genre: 'Alternative R&B', listeners: '4.2M', verified: true  },
-  { name: 'The Hollow Keys',  genre: 'Indie Rock',       listeners: '1.8M', verified: true  },
-  { name: 'Elysia Park',      genre: 'K-Pop / Pop',      listeners: '9.1M', verified: true  },
-  { name: 'Dusk Protocol',    genre: 'Electronic / Lo-Fi',listeners: '2.5M', verified: false },
+  { name: 'RadioHead',       genre: 'Alternative Rock', listeners: '4.2M', verified: true  },
+  { name: 'Coldplay',  genre: 'Alternative Pop',       listeners: '1.8M', verified: true  },
+  { name: 'Malcolm Todd',      genre: 'R&B',      listeners: '9.1M', verified: true  },
+  { name: 'Chase Atlantic',    genre: 'Electronic / Lo-Fi',listeners: '2.5M', verified: false },
   { name: 'Mara Voss',        genre: 'Acoustic Soul',    listeners: '870K', verified: true  },
   { name: 'Solstice',         genre: 'Hip Hop',          listeners: '6.3M', verified: true  },
 ]
@@ -80,7 +80,7 @@ export default function ArtistsPage() {
           <div className="ip-cta-block__inner">
             <h2 className="ip-cta-block__title">Are you an artist?</h2>
             <p className="ip-cta-block__sub">Share your music with millions of listeners. Apply to join Synith AI as a creator.</p>
-            <button className="btn-primary" onClick={() => navigate('/artist/apply')}>Apply as Artist</button>
+            <button className="btn-primary" onClick={() => navigate('/Register')}>Apply as Artist</button>
           </div>
         </section>
 

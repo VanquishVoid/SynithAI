@@ -14,9 +14,9 @@ const CATEGORIES = [
 ]
 
 const FEATURED = [
-  { title: 'Top Hits 2025',      desc: 'The biggest songs of the year, curated for you.',         tag: 'POPULAR' },
+  { title: 'New Releases',      desc: 'Check out the latest songs from your favorite artists.',         tag: 'POPULAR' },
   { title: 'Chill Vibes',        desc: 'Soft beats to wind down and relax anytime.',               tag: 'CHILL'   },
-  { title: 'AI Picks For You',   desc: 'Smart recommendations based on your listening habits.',    tag: 'AI'      },
+  { title: 'AI DJ',   desc: 'Voice DJ that adapts to your mood.',    tag: 'AI'      },
 ]
 
 export default function DiscoverPage() {
@@ -51,8 +51,8 @@ export default function DiscoverPage() {
         {/* ── FEATURED ── */}
         <section className="ip-section">
           <header className="ip-section__hd">
-            <h2 className="ip-section__title">Featured Playlists</h2>
-            <span className="ip-section__meta">{FEATURED.length} playlists</span>
+            <h2 className="ip-section__title">FEATURED</h2>
+            <span className="ip-section__meta">{FEATURED.length} category</span>
           </header>
           <div className="ip-featured-grid">
             {FEATURED.map((item, i) => (
@@ -65,23 +65,6 @@ export default function DiscoverPage() {
                   <h3 className="ip-feat-card__title">{item.title}</h3>
                   <p className="ip-feat-card__desc">{item.desc}</p>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ── CATEGORIES ── */}
-        <section className="ip-section">
-          <header className="ip-section__hd">
-            <h2 className="ip-section__title">Browse by Category</h2>
-            <span className="ip-section__meta">{CATEGORIES.length} genres</span>
-          </header>
-          <div className="ip-cat-grid">
-            {CATEGORIES.map((cat, i) => (
-              <div className="ip-cat-card" key={i} onClick={() => navigate('/Register')}>
-                <span className="ip-cat-card__icon">{cat.icon}</span>
-                <span className="ip-cat-card__label">{cat.label}</span>
-                <span className="ip-cat-card__count">{cat.count}</span>
               </div>
             ))}
           </div>

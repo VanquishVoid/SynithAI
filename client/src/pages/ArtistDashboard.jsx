@@ -11,7 +11,125 @@ const NAV = [
   { icon: '◎', label: 'Profile',  view: 'profile'  },
 ]
 const BASE   = 'http://localhost:5000'
-const GENRES = ['Pop','R&B','Hip Hop','Rock','Electronic','Jazz','Classical','Indie','Lo-Fi','K-Pop','OPM','Others']
+const GENRES = [
+  // Pop
+  'Pop', 'Dance Pop', 'Electropop', 'Indie Pop', 'Alternative Pop', 'Synth-Pop', 'K-Pop', 'J-Pop', 'OPM',
+  // R&B / Soul
+  'R&B', 'R&B Soul', 'Neo Soul', 'Contemporary R&B', 'Funk', 'Gospel',
+  // Hip-Hop
+  'Hip Hop', 'Trap', 'Drill', 'Lo-Fi Hip Hop', 'Conscious Hip Hop', 'Boom Bap',
+  // Rock
+  'Rock', 'Alternative Rock', 'Indie Rock', 'Classic Rock', 'Hard Rock', 'Punk Rock', 'Post-Rock', 'Emo', 'Grunge', 'Metal', 'Heavy Metal',
+  // Electronic
+  'Electronic', 'EDM', 'House', 'Deep House', 'Tech House', 'Techno', 'Trance', 'Dubstep', 'Drum and Bass', 'Ambient', 'Chillwave',
+  // Jazz / Blues
+  'Jazz', 'Blues', 'Soul Jazz', 'Smooth Jazz',
+  // Classical / Orchestral
+  'Classical', 'Orchestral', 'Cinematic', 'Film Score',
+  // Folk / Acoustic
+  'Indie', 'Folk', 'Acoustic', 'Singer-Songwriter', 'Country', 'Bluegrass',
+  // World / Cultural
+  'Afrobeats', 'Latin', 'Reggae', 'Dancehall', 'Bossa Nova', 'Flamenco',
+  // Chill / Mood
+  'Lo-Fi', 'Chillout', 'Study Music', 'Sleep Music',
+  // Others
+  'Experimental', 'Spoken Word', 'Podcast', 'Others',
+]
+
+/* ════════════════════════════════════════════════════════
+   SEARCHABLE SELECT — Reusable combobox for genre picking
+════════════════════════════════════════════════════════ */
+function SearchableSelect({ options, value, onChange, placeholder = 'Search genre...', label }) {
+  const [open, setOpen]       = useState(false)
+  const [query, setQuery]     = useState('')
+  const containerRef          = useRef(null)
+
+  const filtered = query.trim()
+    ? options.filter(o => o.toLowerCase().includes(query.toLowerCase()))
+    : options
+
+  // Close on outside click
+  useEffect(() => {
+    function handleClick(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [])
+
+  function selectOption(opt) {
+    onChange(opt)
+    setQuery('')
+    setOpen(false)
+  }
+
+  function clearSelection(e) {
+    e.stopPropagation()
+    onChange('')
+    setQuery('')
+  }
+
+  return (
+    <div className="searchable-select" ref={containerRef}>
+      <div
+        className={`searchable-select-trigger ${open ? 'open' : ''} ${value ? 'has-value' : ''}`}
+        onClick={() => setOpen(o => !o)}
+      >
+        <span className="searchable-select-value">
+          {value || <span className="searchable-select-placeholder">{placeholder}</span>}
+        </span>
+        <div className="searchable-select-icons">
+          {value && (
+            <button className="searchable-select-clear" onClick={clearSelection}>✕</button>
+          )}
+          <span className="searchable-select-chevron">{open ? '▲' : '▼'}</span>
+        </div>
+      </div>
+
+      {open && (
+        <div className="searchable-select-dropdown">
+          <div className="searchable-select-search">
+            <input
+              type="text"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Type to filter..."
+              autoFocus
+              onClick={e => e.stopPropagation()}
+            />
+          </div>
+          <div className="searchable-select-list">
+            {filtered.length === 0 ? (
+              <div className="searchable-select-empty">No genres match "{query}"</div>
+            ) : (
+              <>
+                <button
+                  className={`searchable-select-option ${value === '' ? 'selected' : ''}`}
+                  onClick={() => selectOption('')}
+                >
+                  <span className="searchable-select-option-dot" />
+                  Any / None
+                </button>
+                {filtered.map(opt => (
+                  <button
+                    key={opt}
+                    className={`searchable-select-option ${value === opt ? 'selected' : ''}`}
+                    onClick={() => selectOption(opt)}
+                  >
+                    {value === opt && <span className="searchable-select-check">✓</span>}
+                    {opt}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function ArtistDashboard() {
   const navigate            = useNavigate()
@@ -316,7 +434,7 @@ function UploadView({ isApproved, isPending, onDone }) {
       setMsg({ type:'error', text:'Only MP3 files are accepted.' }); return
     }
     setAudioFile(f); setMsg(null)
-    if (!form.title) setForm(p => ({ ...p, title: f.name.replace(/\.mp3$/i,'').replace(/[-_]/g,' ') }))
+    if (!form.title) setForm(p => ({ ...p, title: f.name.replace(/\\.mp3$/i,'').replace(/[-_]/g,' ') }))
     setStep(2)
   }
 
@@ -431,17 +549,15 @@ function UploadView({ isApproved, isPending, onDone }) {
                 value={form.title} onChange={e=>setForm(p=>({...p,title:e.target.value}))} required />
             </div>
 
+            {/* Searchable Combobox for Genre */}
             <div className="form-group">
               <label className="form-label">Genre</label>
-              <div className="genre-pill-grid">
-                {GENRES.map(g => (
-                  <button key={g} type="button"
-                    className={`genre-pill ${form.genre === g ? 'selected' : ''}`}
-                    onClick={() => setForm(p => ({ ...p, genre: p.genre === g ? '' : g }))}>
-                    {g}
-                  </button>
-                ))}
-              </div>
+              <SearchableSelect
+                options={GENRES}
+                value={form.genre}
+                onChange={g => setForm(p => ({ ...p, genre: g }))}
+                placeholder="Pick a genre..."
+              />
             </div>
 
             <div className="form-group">
@@ -779,18 +895,18 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
               <input className="form-input upload-input-lg" placeholder="e.g. Midnight Sessions"
                 value={newAlbum.title} onChange={e=>setNewAlbum(p=>({...p,title:e.target.value}))} required />
             </div>
+
+            {/* Searchable Combobox for Genre */}
             <div className="form-group">
               <label className="form-label">Genre</label>
-              <div className="genre-pill-grid">
-                {GENRES.map(g => (
-                  <button key={g} type="button"
-                    className={`genre-pill ${newAlbum.genre === g ? 'selected' : ''}`}
-                    onClick={() => setNewAlbum(p => ({ ...p, genre: p.genre === g ? '' : g }))}>
-                    {g}
-                  </button>
-                ))}
-              </div>
+              <SearchableSelect
+                options={GENRES}
+                value={newAlbum.genre}
+                onChange={g => setNewAlbum(p => ({ ...p, genre: g }))}
+                placeholder="Pick a genre..."
+              />
             </div>
+
             <div className="form-group">
               <label className="form-label">Description</label>
               <textarea className="form-textarea" rows={3} placeholder="Describe this album..."

@@ -71,6 +71,25 @@ module.exports = (sequelize) => {
         defaultValue: null,
         field: "subscription_ends_at",
       },
+      // ── Usage tracking (subscription enforcement) ───────────
+      dailyPlays: {
+        type: DataTypes.INTEGER,
+        defaultValue: 0,
+        allowNull: false,
+        field: "daily_plays",
+      },
+      skipsUsed: {
+        type: DataTypes.INTEGER,
+        defaultValue: 0,
+        allowNull: false,
+        field: "skips_used",
+      },
+      lastResetDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+        defaultValue: null,
+        field: "last_reset_date",
+      },
     },
     {
       tableName: "users",

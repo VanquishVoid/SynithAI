@@ -3,9 +3,9 @@ import Navbar from './Navbar'
 import '../styles/LandingPage.css'
 
 const STATS = [
-  { num: '12M+',  label: 'Songs Available'  },
-  { num: '800K+', label: 'Active Listeners'  },
-  { num: '25K+',  label: 'Artists Onboard'  },
+  { num: '100+',  label: 'Songs Available'  },
+  { num: '100+', label: 'Active Listeners'  },
+  { num: '3',  label: 'Artists Onboard'  },
   { num: '99.9%', label: 'Uptime'            },
 ]
 
@@ -55,56 +55,9 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <div className="ip-divider" />
-
-        {/* ── MISSION QUOTE ── */}
-        <section className="ip-section ip-section--narrow ip-section--center">
-          <div className="ip-quote">
-            <div className="ip-quote__mark">"</div>
-            <p className="ip-quote__text">
-              We're not just building a streaming platform. We're building a music universe
-              that grows with you — powered by AI that actually listens.
-            </p>
-          </div>
-        </section>
+  
 
         <div className="ip-divider" />
-
-        {/* ── VALUES ── */}
-        <section className="ip-section">
-          <header className="ip-section__hd">
-            <h2 className="ip-section__title">What We Stand For</h2>
-          </header>
-          <div className="ip-values-grid">
-            {VALUES.map((v, i) => (
-              <div className="ip-value-card" key={i}>
-                <span className="ip-value-card__icon">{v.icon}</span>
-                <h3 className="ip-value-card__title">{v.title}</h3>
-                <p className="ip-value-card__desc">{v.desc}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <div className="ip-divider" />
-
-        {/* ── TEAM ── */}
-        <section className="ip-section">
-          <header className="ip-section__hd">
-            <h2 className="ip-section__title">The Development Team</h2>
-            <span className="ip-section__meta">{TEAM.length} members</span>
-          </header>
-          <div className="ip-team-grid">
-            {TEAM.map((m, i) => (
-              <div className="ip-team-card" key={i}>
-                <div className="ip-team-card__avatar">{m.emoji}</div>
-                <h3 className="ip-team-card__name">{m.name}</h3>
-                <p className="ip-team-card__role">{m.role}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* ── CTA ── */}
         <section className="ip-cta-block">
           <div className="ip-cta-block__inner">
