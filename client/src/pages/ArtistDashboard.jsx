@@ -490,9 +490,6 @@ function UploadView({ isApproved, isPending, onDone }) {
           </div>
 
           <div className="upload-fullzone-hint">
-            {['WAV', 'FLAC', 'AAC'].map(f => (
-              <span key={f} className="upload-hint-tag unsupported">{f} ✗</span>
-            ))}
             <span className="upload-hint-tag supported">MP3 ✓</span>
           </div>
 
@@ -977,230 +974,249 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
 }
 
 /* ════════════════════════════════════════════════════════
-   ARTIST PROFILE
+   ARTIST PROFILE  (mirrors listener profile layout)
 ════════════════════════════════════════════════════════ */
 function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
   const fileRef    = useRef()
-  const initials   = (user.username||'AR').slice(0,2).toUpperCase()
+  const initials   = (user.username || 'AR').slice(0, 2).toUpperCase()
   const avatarUrl  = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
   const statusColor = { approved:'#4cca7a', pending:'#ffaa44', rejected:'#ff6b6b' }[user.artistStatus] || '#ffaa44'
+  const statusLabel = { approved:'Verified', pending:'Pending Verification', rejected:'Not Approved', none:'Incomplete', '':'Incomplete' }[user.artistStatus] || 'Incomplete'
 
   const [avatarPreview, setAvatarPreview] = useState(null)
+  const [avatarSaving, setAvatarSaving]   = useState(false)
   const [username, setUsername]           = useState(user.username || '')
   const [bio, setBio]                     = useState(user.bio || '')
   const [editInfo, setEditInfo]           = useState(false)
-  const [saving, setSaving]               = useState(false)
-  const [msg, setMsg]                     = useState(null)
+  const [infoSaving, setInfoSaving]       = useState(false)
+  const [infoMsg, setInfoMsg]             = useState(null)
+  const [showPw, setShowPw]               = useState(false)
   const [pwForm, setPwForm]               = useState({ current: '', next: '', confirm: '' })
   const [pwSaving, setPwSaving]           = useState(false)
   const [pwMsg, setPwMsg]                 = useState(null)
-  const [showPw, setShowPw]               = useState(false)
 
-  useEffect(() => { setUsername(user.username || ''); setBio(user.bio || '') }, [user.username, user.bio])
+  useEffect(() => {
+    setUsername(user.username || '')
+    setBio(user.bio || '')
+  }, [user.username, user.bio])
 
-  function handleAvatarChange(e) {
-    const f = e.target.files[0]; if (!f) return
-    setAvatarPreview(URL.createObjectURL(f))
-    saveProfile(f, null, null)
-  }
+  const memberSince = user.createdAt ? new Date(user.createdAt) : null
+  const memberMonths = memberSince
+    ? Math.max(1, Math.round((Date.now() - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
+    : 0
 
-  async function saveProfile(newAvatarFile, newUsername, newBio) {
-    setSaving(true); setMsg(null)
+  async function uploadAvatar(file) {
+    setAvatarSaving(true)
     try {
       const fd = new FormData()
-      if (newAvatarFile)  fd.append('avatar', newAvatarFile)
-      if (newUsername !== null) fd.append('username', newUsername ?? username)
-      if (newBio !== null)      fd.append('bio', newBio ?? bio)
-      const res  = await fetch(`${BASE}/api/auth/profile`, { method:'PUT', headers:{ Authorization:`Bearer ${localStorage.getItem('token')}` }, body:fd })
+      fd.append('avatar', file)
+      const res = await fetch(`${BASE}/api/auth/profile`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: fd
+      })
       const data = await res.json()
-      if (res.ok) { setMsg({ type:'success', text:'Profile saved!' }); onProfileUpdate(data.user); setEditInfo(false); setTimeout(() => setMsg(null), 3000) }
-      else setMsg({ type:'error', text:data.message||'Save failed.' })
-    } catch { setMsg({ type:'error', text:'Network error.' }) }
-    finally { setSaving(false) }
+      if (res.ok) onProfileUpdate(data.user)
+    } catch {}
+    finally { setAvatarSaving(false) }
   }
 
-  function handleSaveInfo(e) { e.preventDefault(); saveProfile(null, username, bio) }
+  async function saveInfo() {
+    setInfoSaving(true); setInfoMsg(null)
+    try {
+      const fd = new FormData()
+      fd.append('username', username.trim())
+      fd.append('bio', bio.trim())
+      const res = await fetch(`${BASE}/api/auth/profile`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: fd
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setInfoMsg({ ok: true, text: 'Profile saved!' })
+        onProfileUpdate(data.user)
+        setEditInfo(false)
+        setTimeout(() => setInfoMsg(null), 3000)
+      } else {
+        setInfoMsg({ ok: false, text: data.message || 'Save failed.' })
+      }
+    } catch { setInfoMsg({ ok: false, text: 'Network error.' }) }
+    finally { setInfoSaving(false) }
+  }
+
+  function cancelEdit() {
+    setEditInfo(false); setShowPw(false)
+    setUsername(user.username || ''); setBio(user.bio || '')
+    setPwForm({ current: '', next: '', confirm: '' })
+    setPwMsg(null); setInfoMsg(null)
+  }
 
   async function changePassword(e) {
-    e.preventDefault()
-    setPwMsg(null)
-    if (!pwForm.current || !pwForm.next) {
-      setPwMsg({ type: 'error', text: 'Please fill out all password fields.' })
-      return
+    e.preventDefault(); setPwMsg(null)
+    if (!pwForm.current || !pwForm.next || !pwForm.confirm) {
+      setPwMsg({ ok: false, text: 'All password fields are required.' }); return
+    }
+    if (pwForm.next.length < 6) {
+      setPwMsg({ ok: false, text: 'New password must be at least 6 characters.' }); return
     }
     if (pwForm.next !== pwForm.confirm) {
-      setPwMsg({ type: 'error', text: 'New password and confirmation do not match.' })
-      return
+      setPwMsg({ ok: false, text: 'New password and confirmation do not match.' }); return
     }
-
     setPwSaving(true)
     try {
       const res = await fetch(`${BASE}/api/auth/change-password`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token')}`
+        },
         body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.next }),
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok) {
-        setPwMsg({ type: 'success', text: data.message || 'Password updated successfully.' })
+        setPwMsg({ ok: true, text: data.message || 'Password updated successfully.' })
         setPwForm({ current: '', next: '', confirm: '' })
         setShowPw(false)
-        setTimeout(() => setPwMsg(null), 3000)
+        setTimeout(() => setPwMsg(null), 3500)
       } else {
-        setPwMsg({ type: 'error', text: data.message || 'Failed to update password.' })
+        setPwMsg({ ok: false, text: data.message || 'Failed to update password.' })
       }
-    } catch {
-      setPwMsg({ type: 'error', text: 'Network error.' })
-    } finally {
-      setPwSaving(false)
-    }
+    } catch { setPwMsg({ ok: false, text: 'Network error.' }) }
+    finally { setPwSaving(false) }
   }
+
+  const msgStyle = (ok) => ({
+    padding: '10px 14px', borderRadius: 8, fontSize: 13,
+    background: ok ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+    color:      ok ? '#4cca7a'              : '#ff6b6b',
+    border:    `1px solid ${ok ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}`,
+  })
 
   return (
     <div className="profile-page fade-up">
       <div className="profile-hero">
-        <div className="profile-hero-bg" style={{ background:'linear-gradient(135deg, rgba(184,96,10,0.4) 0%, rgba(139,0,0,0.3) 60%, transparent 100%)' }} />
+        <div className="profile-hero-bg" style={{ background: 'linear-gradient(135deg, rgba(139,0,0,0.35) 0%, rgba(192,57,43,0.2) 50%, transparent 100%)' }} />
         <div className="profile-avatar-wrap">
-          <div className="profile-avatar" style={{ background:'linear-gradient(135deg,#b8600a,#e8801a)' }} onClick={() => fileRef.current.click()}>
+          <div className="profile-avatar" onClick={() => fileRef.current.click()}>
             {(avatarPreview || avatarUrl)
-              ? <img src={avatarPreview||avatarUrl} alt="avatar" style={{ width:'100%',height:'100%',objectFit:'cover',borderRadius:'50%' }} />
+              ? <img src={avatarPreview || avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
               : <span className="profile-avatar-initials">{initials}</span>}
-            <div className="profile-avatar-overlay">📷</div>
+            <div className="profile-avatar-overlay">{avatarSaving ? '⏳' : '📷'}</div>
           </div>
-          <input ref={fileRef} type="file" accept="image/*" style={{ display:'none' }} onChange={handleAvatarChange} />
-          <div className="profile-avatar-hint">{saving ? 'Saving...' : 'Click to change photo'}</div>
+          <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
+            onChange={e => {
+              const f = e.target.files[0]
+              if (!f) return
+              setAvatarPreview(URL.createObjectURL(f))
+              uploadAvatar(f)
+            }} />
+          <div className="profile-avatar-hint">{avatarSaving ? 'Uploading…' : 'Click to change photo'}</div>
         </div>
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
-          <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-artist">Artist</span>
-            {user.artistStatus && <span className="badge" style={{ background:`${statusColor}18`, color:statusColor, border:`1px solid ${statusColor}44` }}>{user.artistStatus}</span>}
+            {user.artistStatus && (
+              <span className="badge" style={{
+                background: `${statusColor}18`,
+                color: statusColor,
+                border: `1px solid ${statusColor}44`
+              }}>
+                {statusLabel}
+              </span>
+            )}
           </div>
           <p className="profile-email">{user.email}</p>
-          <p className="profile-since">Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US',{year:'numeric',month:'long'}) : '—'}</p>
+          <p className="profile-since">
+            Member since {memberSince ? memberSince.toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : '—'}
+          </p>
         </div>
       </div>
 
-      {msg && (
-        <div style={{ margin:'0 40px', padding:'12px 18px', borderRadius:10, fontSize:13,
-          background:msg.type==='success'?'rgba(80,200,120,0.1)':'rgba(231,76,60,0.1)',
-          color:msg.type==='success'?'#4cca7a':'#ff6b6b',
-          border:`1px solid ${msg.type==='success'?'rgba(80,200,120,0.3)':'rgba(231,76,60,0.3)'}` }}>
-          {msg.text}
-        </div>
-      )}
-
-      {/* Wide info bar directly under header */}
-      <div className="card fade-up" style={{ margin: '18px 40px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, letterSpacing: 0.5, color: 'var(--text-primary)' }}>
-              {editInfo ? 'Edit Information' : 'Information'}
-            </div>
-            <div style={{ marginTop: 4, fontSize: 13, color: 'var(--text-muted)' }}>
-              {editInfo ? 'Update your display name and bio.' : (user.bio || 'No bio yet.')}
-            </div>
+      <div className="profile-info-bar fade-up">
+        <div className="profile-info-bar-top">
+          <div className="profile-info-bar-bio">
+            {!editInfo && (
+              <p className="profile-bio-text" style={{ margin: 0 }}>
+                {user.bio || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No bio yet — click Edit to add one.</span>}
+              </p>
+            )}
           </div>
-
-          {!editInfo ? (
-            <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px', flexShrink: 0 }}
-              onClick={() => { setEditInfo(true); setShowPw(false); setPwMsg(null) }}>
-              ✎ Edit Information
-            </button>
-          ) : (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }}
-                onClick={() => {
-                  setEditInfo(false)
-                  setUsername(user.username)
-                  setBio(user.bio || '')
-                  setShowPw(false)
-                  setPwMsg(null)
-                  setPwForm({ current: '', next: '', confirm: '' })
-                }}>
-                ✕ Cancel
-              </button>
-              <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
-                onClick={handleSaveInfo} disabled={saving}>
-                {saving ? 'Saving…' : '✓ Save'}
-              </button>
-            </div>
-          )}
+          <div className="profile-info-bar-actions">
+            {!editInfo ? (
+              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 16px' }}
+                onClick={() => setEditInfo(true)}>✎ Edit Information</button>
+            ) : (
+              <>
+                <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }} onClick={cancelEdit}>✕ Cancel</button>
+                <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 16px' }}
+                  onClick={saveInfo} disabled={infoSaving}>
+                  {infoSaving ? 'Saving…' : '✓ Save Changes'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
-
+        {infoMsg && <div style={msgStyle(infoMsg.ok)}>{infoMsg.text}</div>}
+        {pwMsg && <div style={msgStyle(pwMsg.ok)}>{pwMsg.text}</div>}
         {editInfo && (
-          <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-            <div className="form-group" style={{ gridColumn: 'span 1' }}>
+          <div className="profile-edit-grid">
+            <div className="form-group">
               <label className="form-label">Display Name</label>
-              <input className="form-input" value={username} onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your artist name" />
+              <input className="form-input" value={username}
+                onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your artist name" />
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{username.length}/50</span>
             </div>
-            <div className="form-group" style={{ gridColumn: 'span 1' }}>
+            <div className="form-group" style={{ gridColumn: 'span 2' }}>
               <label className="form-label">Bio</label>
-              <textarea className="form-textarea" placeholder="Describe your musical journey..." value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight: 92 }} maxLength={500} />
+              <textarea className="form-textarea" value={bio}
+                onChange={e => setBio(e.target.value)} maxLength={500}
+                placeholder="Tell the world about your music…"
+                style={{ minHeight: 80, resize: 'vertical' }} />
               <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
             </div>
-
-            <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <button className="btn btn-ghost" type="button" style={{ fontSize: 12, padding: '7px 14px' }}
-                onClick={() => { setShowPw(s => !s); setPwMsg(null) }}>
-                {showPw ? '✕ Hide Password Fields' : '🔒 Update Password'}
-              </button>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {showPw ? 'Enter your current password to confirm.' : ' '}
+            <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-subtle)', paddingTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Password</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  {showPw ? 'Fill in the fields below to update your password.' : 'Click to change your account password.'}
+                </div>
               </div>
+              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={() => { setShowPw(s => !s); setPwMsg(null) }}>
+                {showPw ? '✕ Hide' : '🔒 Update Password'}
+              </button>
             </div>
-
             {showPw && (
-              <form onSubmit={changePassword} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+              <>
                 <div className="form-group">
                   <label className="form-label">Current Password</label>
-                  <input
-                    className="form-input"
-                    type="password"
-                    value={pwForm.current}
-                    onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))}
-                    autoComplete="current-password"
-                    required
-                  />
+                  <input className="form-input" type="password" autoComplete="current-password"
+                    value={pwForm.current} onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))} placeholder="••••••••" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">New Password</label>
-                  <input
-                    className="form-input"
-                    type="password"
-                    value={pwForm.next}
-                    onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))}
-                    autoComplete="new-password"
-                    required
-                  />
+                  <input className="form-input" type="password" autoComplete="new-password"
+                    value={pwForm.next} onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))} placeholder="Min. 6 characters" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Confirm New Password</label>
-                  <input
-                    className="form-input"
-                    type="password"
-                    value={pwForm.confirm}
-                    onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))}
-                    autoComplete="new-password"
-                    required
-                  />
+                  <input className="form-input" type="password" autoComplete="new-password"
+                    value={pwForm.confirm} onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))} placeholder="Repeat new password" />
                 </div>
-
-                {pwMsg && (
-                  <div style={{ gridColumn: '1 / -1', padding: '10px 14px', borderRadius: 8, fontSize: 13,
-                    background: pwMsg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
-                    color: pwMsg.type === 'success' ? '#4cca7a' : '#ff6b6b',
-                    border: `1px solid ${pwMsg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}` }}>
-                    {pwMsg.text}
-                  </div>
-                )}
-
-                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-start' }}>
-                  <button className="btn btn-red" type="submit" disabled={pwSaving}>
-                    {pwSaving ? 'Updating...' : 'Update Password'}
+                <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button className="btn btn-red" style={{ fontSize: 12, padding: '8px 18px' }}
+                    onClick={changePassword} disabled={pwSaving}>
+                    {pwSaving ? 'Updating…' : '🔒 Update Password'}
                   </button>
+                  {pwForm.next.length > 0 && (
+                    <span style={{ fontSize: 11, color: pwForm.next.length < 6 ? '#ff6b6b' : pwForm.next.length < 10 ? '#ffaa44' : '#4cca7a' }}>
+                      {pwForm.next.length < 6 ? 'Too short' : pwForm.next.length < 10 ? 'Fair' : 'Strong'}
+                    </span>
+                  )}
                 </div>
-              </form>
+              </>
             )}
           </div>
         )}
@@ -1208,42 +1224,78 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
 
       <div className="profile-grid">
         <div className="profile-section-card">
-          <div className="profile-section-header"><span className="profile-section-title">Account Details</span></div>
+          <div className="profile-section-header">
+            <span className="profile-section-title">Account Details</span>
+          </div>
           <div className="profile-info-rows">
             {[
-              { label:'Username',      value:user.username },
-              { label:'Email',         value:user.email },
-              { label:'Account Type',  value:'Artist' },
-              { label:'Artist Status', value:user.artistStatus||'incomplete' },
-              { label:'Member Since',  value:user.createdAt?new Date(user.createdAt).toLocaleDateString():'—' },
+              { label: 'Username',      value: user.username },
+              { label: 'Email',         value: user.email },
+              { label: 'Account Type',  value: 'Artist' },
+              { label: 'Artist Status', value: statusLabel, color: statusColor },
+              { label: 'Member Since',  value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (
               <div className="profile-info-row" key={r.label}>
                 <span className="profile-info-label">{r.label}</span>
-                <span className="profile-info-value">{r.value}</span>
+                <span className="profile-info-value" style={r.color ? { color: r.color } : undefined}>{r.value}</span>
               </div>
             ))}
           </div>
         </div>
+
         <div className="profile-section-card">
-          <div className="profile-section-header"><span className="profile-section-title">Listening Stats</span></div>
-          <div className="stat-grid" style={{ marginTop: 6 }}>
-            {[
-              { label: 'Liked Songs', value: JSON.parse(localStorage.getItem('synith_liked') || '[]').length, sub: 'saved' },
-              { label: 'Status', value: user.artistStatus || 'incomplete', sub: 'artist' },
-              { label: 'Member Since', value: user.createdAt ? new Date(user.createdAt).getFullYear() : '—', sub: 'joined' },
-            ].map(s => (
-              <div className="stat-card" key={s.label}>
-                <div className="stat-label">{s.label}</div>
-                <div className="stat-value">{s.value}</div>
-                <div className="stat-sub">{s.sub}</div>
+          <div className="profile-section-header">
+            <span className="profile-section-title">Artist Stats</span>
+          </div>
+          <div className="stat-grid" style={{ marginTop: 4 }}>
+            <div className="stat-card">
+              <div className="stat-label">Status</div>
+              <div className="stat-value" style={{ fontSize: 28, letterSpacing: 0.5 }}>{statusLabel}</div>
+              <div className="stat-sub">verification</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Months Active</div>
+              <div className="stat-value">{memberMonths}</div>
+              <div className="stat-sub">since you joined</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Member Since</div>
+              <div className="stat-value" style={{ fontSize: 28, letterSpacing: 0.5 }}>
+                {memberSince ? memberSince.getFullYear() : '—'}
               </div>
+              <div className="stat-sub">year joined</div>
+            </div>
+          </div>
+          <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              { label: 'Upload Songs',   icon: '↑',  active: user.artistStatus === 'approved' },
+              { label: 'Create Albums',  icon: '💿', active: user.artistStatus === 'approved' },
+              { label: 'Verified Badge', icon: '✓',  active: user.artistStatus === 'approved' },
+              { label: 'Apply to Verify',icon: '🎙', active: user.artistStatus !== 'approved' },
+              { label: 'Profile Public', icon: '◎',  active: true },
+            ].map(f => (
+              <span key={f.label} style={{
+                display: 'inline-flex', alignItems: 'center', gap: 5,
+                padding: '4px 10px', borderRadius: 50,
+                fontSize: 11, fontWeight: 600,
+                background: f.active ? 'rgba(231,76,60,0.1)' : 'rgba(255,255,255,0.03)',
+                border: `1px solid ${f.active ? 'rgba(231,76,60,0.25)' : 'rgba(255,255,255,0.06)'}`,
+                color: f.active ? '#ff6b6b' : 'rgba(255,255,255,0.2)',
+                textDecoration: f.active ? 'none' : 'line-through',
+                opacity: f.active ? 1 : 0.5,
+              }}>
+                {f.icon} {f.label}
+              </span>
             ))}
           </div>
         </div>
       </div>
 
-      <div style={{ padding:'0 32px 48px' }}>
-        <button className="btn btn-reject" onClick={onLogout} style={{ padding:'13px 32px', fontSize:14, borderRadius:12 }}>← Log Out</button>
+      <div style={{ padding: '0 40px 48px' }}>
+        <button className="btn btn-reject" onClick={onLogout}
+          style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
+          ← Log Out
+        </button>
       </div>
     </div>
   )

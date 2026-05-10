@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
 import '../styles/Player.css'
@@ -11,32 +11,28 @@ const NAV = [
   { icon: '◎', label: 'Profile',      view: 'profile'      },
   { icon: '★', label: 'Subscription', view: 'subscription' },
 ]
-const BASE            = 'http://localhost:5000'
-const authHdr         = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
+const BASE             = 'http://localhost:5000'
+const authHdr          = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 const FREE_DAILY_LIMIT = 20
 const FREE_SKIP_LIMIT  = 6
 
 /* ════════════════════════════════════════════════════════
    VOICE DJ — Web Speech API for Premium users
-   Speaks an intro line when a new song starts
 ════════════════════════════════════════════════════════ */
 function useVoiceDJ(isPremium) {
   const [toast, setToast] = useState({ visible: false, message: '' })
 
-  // Pre-load voices as soon as the hook mounts
   useEffect(() => {
     if (!window.speechSynthesis) return
-    window.speechSynthesis.getVoices()           // first call triggers async load
+    window.speechSynthesis.getVoices()
     window.speechSynthesis.onvoiceschanged = () => {
-      window.speechSynthesis.getVoices()         // now they're cached by the browser
+      window.speechSynthesis.getVoices()
     }
   }, [])
 
   const speak = useCallback((song) => {
     if (!isPremium || !window.speechSynthesis) return
-
     window.speechSynthesis.cancel()
-
     const intros = [
       `Next up — ${song.title} by ${song.artist?.username || 'the artist'}.`,
       `You're listening to ${song.title}.`,
@@ -44,29 +40,22 @@ function useVoiceDJ(isPremium) {
       `Playing now: ${song.title}.`,
       `${song.artist?.username || 'This artist'} brings you ${song.title}.`,
     ]
-    const line = intros[Math.floor(Math.random() * intros.length)]
-
+    const line  = intros[Math.floor(Math.random() * intros.length)]
     setToast({ visible: true, message: line })
-
     const utter     = new SpeechSynthesisUtterance(line)
     utter.rate      = 0.92
     utter.pitch     = 1.05
     utter.volume    = 0.85
-
-    // Voices are now pre-loaded from mount
     const voices    = window.speechSynthesis.getVoices()
     const preferred = voices.find(v => /samantha|daniel|karen|moira|alex/i.test(v.name))
     if (preferred) utter.voice = preferred
-
     utter.onend = () => {
       setTimeout(() => setToast(t => ({ ...t, visible: false })), 800)
     }
-
     window.speechSynthesis.speak(utter)
   }, [isPremium])
 
   useEffect(() => () => window.speechSynthesis?.cancel(), [])
-
   return { speak, toast }
 }
 
@@ -191,13 +180,41 @@ function LimitModal({ type, onUpgrade, onClose }) {
       <div className="modal limit-modal" onClick={e => e.stopPropagation()}>
         <div className="limit-modal-icon">{isDaily ? '🎵' : '⏭'}</div>
         <div className="limit-modal-title">
-          {isDaily ? "Daily limit reached" : "No skips left today"}
+          {isDaily ? 'Daily limit reached' : 'No skips left today'}
         </div>
         <div className="limit-modal-desc">
           {isDaily
             ? `Free listeners can stream ${FREE_DAILY_LIMIT} songs per day. Upgrade to Elite for unlimited plays.`
             : `Free listeners get ${FREE_SKIP_LIMIT} skips per day. Elite members skip without limits.`
           }
+        </div>
+        <div className="limit-modal-actions">
+          <button className="btn btn-premium" onClick={() => { onUpgrade(); onClose() }}>
+            👑 Upgrade to Elite
+          </button>
+          <button className="btn btn-ghost" onClick={onClose}>Maybe Later</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════
+   PREMIUM FEATURE MODAL — for Shuffle & Loop
+════════════════════════════════════════════════════════ */
+function PremiumFeatureModal({ feature, onUpgrade, onClose }) {
+  const isShuf = feature === 'shuffle'
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal limit-modal" onClick={e => e.stopPropagation()}>
+        <div className="limit-modal-icon">{isShuf ? '🔀' : '🔁'}</div>
+        <div className="limit-modal-title">
+          {isShuf ? 'Shuffle is Elite-only' : 'Loop is Elite-only'}
+        </div>
+        <div className="limit-modal-desc">
+          {isShuf
+            ? 'Standard listeners play in default order. Upgrade to Elite for full shuffle control over your queue.'
+            : 'Looping tracks is an Elite feature. Upgrade to replay your favorites on demand with loop-one or loop-all.'}
         </div>
         <div className="limit-modal-actions">
           <button className="btn btn-premium" onClick={() => { onUpgrade(); onClose() }}>
@@ -247,10 +264,22 @@ export default function UserDashboard() {
   const [ctxMenu, setCtxMenu]           = useState(null)
   const [usage, setUsage]               = useState(null)
   const [limitModal, setLimitModal]     = useState(null)
-  const [shuffleMode, setShuffleMode]   = useState(false)
+  const [premiumModal, setPremiumModal] = useState(null) // 'shuffle' | 'loop'
+
+  // Shuffle & Loop state — Elite only
+  const [isShuffled, setIsShuffled]   = useState(false)
+  const [loopMode, setLoopMode]       = useState('none') // 'none' | 'all' | 'one'
 
   const isPremium = subStatus === 'premium'
-  const { speak, toast: djToast }       = useVoiceDJ(isPremium)
+  const { speak, toast: djToast } = useVoiceDJ(isPremium)
+
+  // Reset shuffle/loop when user downgrades
+  useEffect(() => {
+    if (!isPremium) {
+      setIsShuffled(false)
+      setLoopMode('none')
+    }
+  }, [isPremium])
 
   useEffect(() => {
     const stored = localStorage.getItem('user')
@@ -268,11 +297,6 @@ export default function UserDashboard() {
       navigate(location.pathname, { replace: true, state: {} })
     }
   }, [navigate]) // eslint-disable-line
-
-  useEffect(() => {
-    if (subStatus !== 'premium') setShuffleMode(true)
-    else setShuffleMode(false)
-  }, [subStatus])
 
   useEffect(() => {
     const close = () => setCtxMenu(null)
@@ -322,24 +346,21 @@ export default function UserDashboard() {
         method: 'POST', headers: authHdr()
       })
       const data = await res.json()
-  
       if (res.status === 403 && data.code === 'DAILY_LIMIT') {
         setLimitModal('DAILY_LIMIT')
         return
       }
-  
-      // ✅ Always re-fetch usage from server — prevents double-decrement
       if (!isPremium) loadUsage()
-  
     } catch {}
-  
+
     let resolvedQueue = queue || songs
-    if (!isPremium && shuffleMode) {
+    // For free users, always shuffle the queue
+    if (!isPremium) {
       const others   = resolvedQueue.filter(s => s.id !== song.id)
       const shuffled = [...others].sort(() => Math.random() - 0.5)
       resolvedQueue  = [song, ...shuffled]
     }
-  
+
     setCurrentSong(song)
     setCurrentQueue(resolvedQueue)
     speak(song)
@@ -355,12 +376,10 @@ export default function UserDashboard() {
           method: 'POST', headers: authHdr()
         })
         const data = await res.json()
-
         if (res.status === 403 && data.code === 'SKIP_LIMIT') {
           setLimitModal('SKIP_LIMIT')
           return
         }
-
         setUsage(prev => prev ? {
           ...prev,
           skipsUsed:      data.skipsUsed,
@@ -370,6 +389,16 @@ export default function UserDashboard() {
     }
 
     playSong(queue[targetIdx], queue)
+  }
+
+  function handleShuffleToggle() {
+    if (!isPremium) { setPremiumModal('shuffle'); return }
+    setIsShuffled(s => !s)
+  }
+
+  function handleLoopToggle() {
+    if (!isPremium) { setPremiumModal('loop'); return }
+    setLoopMode(m => m === 'none' ? 'all' : m === 'all' ? 'one' : 'none')
   }
 
   function toggleLike(songId) {
@@ -401,10 +430,8 @@ export default function UserDashboard() {
   return (
     <div className={`dash-shell ${isPremium ? 'is-premium' : ''}`}>
 
-      {/* Voice DJ Toast */}
       <VoiceDJToast toast={djToast} />
 
-      {/* Limit modal */}
       {limitModal && (
         <LimitModal
           type={limitModal}
@@ -413,7 +440,14 @@ export default function UserDashboard() {
         />
       )}
 
-      {/* Context menu */}
+      {premiumModal && (
+        <PremiumFeatureModal
+          feature={premiumModal}
+          onUpgrade={() => setView('subscription')}
+          onClose={() => setPremiumModal(null)}
+        />
+      )}
+
       {ctxMenu && (
         <ContextMenu
           x={ctxMenu.x} y={ctxMenu.y}
@@ -457,7 +491,6 @@ export default function UserDashboard() {
           ))}
         </nav>
 
-        {/* Usage bar in sidebar for free users */}
         {!isPremium && usage && (
           <div className="sidebar-usage">
             <div className="sidebar-usage-row">
@@ -479,7 +512,6 @@ export default function UserDashboard() {
           </div>
         )}
 
-        {/* Elite badge in sidebar */}
         {isPremium && (
           <div style={{ padding: '12px 14px 0', borderTop: '1px solid rgba(255,204,68,0.1)', marginTop: 'auto', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: 'rgba(255,204,68,0.06)', borderRadius: 10, border: '1px solid rgba(255,204,68,0.15)' }}>
@@ -509,7 +541,6 @@ export default function UserDashboard() {
           </div>
         </header>
 
-        {/* Full-width usage bar for free users */}
         {!isPremium && (
           <UsageBar usage={usage} onUpgrade={() => setView('subscription')} />
         )}
@@ -554,7 +585,10 @@ export default function UserDashboard() {
           liked={liked}
           onLike={toggleLike}
           isPremium={isPremium}
-          shuffleMode={shuffleMode}
+          isShuffled={isShuffled}
+          loopMode={loopMode}
+          onShuffleToggle={handleShuffleToggle}
+          onLoopToggle={handleLoopToggle}
           usage={usage}
           onLimitHit={setLimitModal}
           onUpgrade={() => setView('subscription')}
@@ -691,7 +725,7 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
           </div>
           <div className="welcome-sub">
             {isPremium
-              ? '👑 Voice DJ · Unlimited plays · Full navigation · Infinite skips'
+              ? '👑 Voice DJ · Unlimited plays · Full navigation · Infinite skips · Shuffle & Loop'
               : `${songs.length} songs available · Shuffle mode · ${usage ? usage.playsRemaining : FREE_DAILY_LIMIT} plays remaining today`
             }
           </div>
@@ -703,7 +737,7 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
         <div className="sub-upsell-banner fade-up-1">
           <div>
             <div className="sub-upsell-title">👑 Upgrade to Elite</div>
-            <div className="sub-upsell-desc">Unlimited plays · Full control · Voice DJ · Infinite skips · Elite glow UI</div>
+            <div className="sub-upsell-desc">Unlimited plays · Full control · Voice DJ · Infinite skips · Shuffle & Loop · Elite glow UI</div>
           </div>
           <button className="btn btn-premium" onClick={onUpgrade}>See Plans →</button>
         </div>
@@ -1094,39 +1128,29 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
   const initials  = (user.username || 'U').slice(0, 2).toUpperCase()
   const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
 
-  // ── Avatar
   const [avatarPreview, setAvatarPreview] = useState(null)
   const [avatarSaving, setAvatarSaving]   = useState(false)
+  const [username, setUsername]           = useState(user.username || '')
+  const [bio, setBio]                     = useState(user.bio || '')
+  const [editInfo, setEditInfo]           = useState(false)
+  const [infoSaving, setInfoSaving]       = useState(false)
+  const [infoMsg, setInfoMsg]             = useState(null)
+  const [showPw, setShowPw]               = useState(false)
+  const [pwForm, setPwForm]               = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving]           = useState(false)
+  const [pwMsg, setPwMsg]                 = useState(null)
 
-  // ── Profile info edit
-  const [username, setUsername] = useState(user.username || '')
-  const [bio, setBio]           = useState(user.bio || '')
-  const [editInfo, setEditInfo] = useState(false)
-  const [infoSaving, setInfoSaving] = useState(false)
-  const [infoMsg, setInfoMsg]       = useState(null)
-
-  // ── Password change (inside the same edit panel)
-  const [showPw, setShowPw]   = useState(false)
-  const [pwForm, setPwForm]   = useState({ current: '', next: '', confirm: '' })
-  const [pwSaving, setPwSaving] = useState(false)
-  const [pwMsg, setPwMsg]       = useState(null)
-
-  // Sync fields if parent re-renders
   useEffect(() => {
     setUsername(user.username || '')
     setBio(user.bio || '')
   }, [user.username, user.bio])
 
-  // ── Liked songs count (read from localStorage like the rest of the app)
-  const likedCount = JSON.parse(localStorage.getItem('synith_liked') || '[]').length
-
-  // ── Member duration helper
+  const likedCount  = JSON.parse(localStorage.getItem('synith_liked') || '[]').length
   const memberSince = user.createdAt ? new Date(user.createdAt) : null
   const memberMonths = memberSince
     ? Math.max(1, Math.round((Date.now() - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
     : 0
 
-  // ─────────────────────────────────────────
   async function uploadAvatar(file) {
     setAvatarSaving(true)
     try {
@@ -1160,18 +1184,14 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
   }
 
   function cancelEdit() {
-    setEditInfo(false)
-    setShowPw(false)
-    setUsername(user.username || '')
-    setBio(user.bio || '')
+    setEditInfo(false); setShowPw(false)
+    setUsername(user.username || ''); setBio(user.bio || '')
     setPwForm({ current: '', next: '', confirm: '' })
-    setPwMsg(null)
-    setInfoMsg(null)
+    setPwMsg(null); setInfoMsg(null)
   }
 
   async function changePassword(e) {
-    e.preventDefault()
-    setPwMsg(null)
+    e.preventDefault(); setPwMsg(null)
     if (!pwForm.current || !pwForm.next || !pwForm.confirm) {
       setPwMsg({ ok: false, text: 'All password fields are required.' }); return
     }
@@ -1201,7 +1221,6 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
     finally { setPwSaving(false) }
   }
 
-  // ─────────────────────────────────────────
   const msgStyle = (ok) => ({
     padding: '10px 14px', borderRadius: 8, fontSize: 13,
     background: ok ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
@@ -1211,12 +1230,9 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
 
   return (
     <div className="profile-page fade-up">
-
-      {/* ── HERO ── */}
       <div className="profile-hero">
         <div className="profile-hero-bg"
           style={isPremium ? { background: 'linear-gradient(135deg,rgba(184,134,11,0.3) 0%,rgba(212,160,23,0.15) 50%,transparent 100%)' } : undefined} />
-
         <div className="profile-avatar-wrap">
           <div className="profile-avatar"
             style={isPremium ? { borderColor: 'rgba(255,204,68,0.5)', background: 'linear-gradient(135deg,#b8860b,#ffcc44)' } : undefined}
@@ -1235,7 +1251,6 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
             }} />
           <div className="profile-avatar-hint">{avatarSaving ? 'Uploading…' : 'Click to change photo'}</div>
         </div>
-
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1249,10 +1264,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
         </div>
       </div>
 
-      {/* ── WIDE INFO + EDIT BAR ── */}
       <div className="profile-info-bar fade-up">
-
-        {/* Top row: bio display + action buttons */}
         <div className="profile-info-bar-top">
           <div className="profile-info-bar-bio">
             {!editInfo && (
@@ -1264,14 +1276,10 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           <div className="profile-info-bar-actions">
             {!editInfo ? (
               <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 16px' }}
-                onClick={() => setEditInfo(true)}>
-                ✎ Edit Information
-              </button>
+                onClick={() => setEditInfo(true)}>✎ Edit Information</button>
             ) : (
               <>
-                <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }} onClick={cancelEdit}>
-                  ✕ Cancel
-                </button>
+                <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }} onClick={cancelEdit}>✕ Cancel</button>
                 <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 16px' }}
                   onClick={saveInfo} disabled={infoSaving}>
                   {infoSaving ? 'Saving…' : '✓ Save Changes'}
@@ -1280,24 +1288,16 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
             )}
           </div>
         </div>
-
-        {/* Inline messages */}
         {infoMsg && <div style={msgStyle(infoMsg.ok)}>{infoMsg.text}</div>}
         {pwMsg   && <div style={msgStyle(pwMsg.ok)}>{pwMsg.text}</div>}
-
-        {/* Edit fields — only shown when editing */}
         {editInfo && (
           <div className="profile-edit-grid">
-            {/* Display name */}
             <div className="form-group">
               <label className="form-label">Display Name</label>
               <input className="form-input" value={username}
-                onChange={e => setUsername(e.target.value)} maxLength={50}
-                placeholder="Your public name" />
+                onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your public name" />
               <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{username.length}/50</span>
             </div>
-
-            {/* Bio */}
             <div className="form-group" style={{ gridColumn: 'span 2' }}>
               <label className="form-label">Bio</label>
               <textarea className="form-textarea" value={bio}
@@ -1306,8 +1306,6 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
                 style={{ minHeight: 80, resize: 'vertical' }} />
               <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
             </div>
-
-            {/* Password toggle */}
             <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-subtle)', paddingTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Password</div>
@@ -1320,37 +1318,28 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
                 {showPw ? '✕ Hide' : '🔒 Update Password'}
               </button>
             </div>
-
-            {/* Password fields */}
             {showPw && (
               <>
                 <div className="form-group">
                   <label className="form-label">Current Password</label>
                   <input className="form-input" type="password" autoComplete="current-password"
-                    value={pwForm.current}
-                    onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))}
-                    placeholder="••••••••" />
+                    value={pwForm.current} onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))} placeholder="••••••••" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">New Password</label>
                   <input className="form-input" type="password" autoComplete="new-password"
-                    value={pwForm.next}
-                    onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))}
-                    placeholder="Min. 6 characters" />
+                    value={pwForm.next} onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))} placeholder="Min. 6 characters" />
                 </div>
                 <div className="form-group">
                   <label className="form-label">Confirm New Password</label>
                   <input className="form-input" type="password" autoComplete="new-password"
-                    value={pwForm.confirm}
-                    onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))}
-                    placeholder="Repeat new password" />
+                    value={pwForm.confirm} onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))} placeholder="Repeat new password" />
                 </div>
                 <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <button className="btn btn-red" style={{ fontSize: 12, padding: '8px 18px' }}
                     onClick={changePassword} disabled={pwSaving}>
                     {pwSaving ? 'Updating…' : '🔒 Update Password'}
                   </button>
-                  {/* Strength hint */}
                   {pwForm.next.length > 0 && (
                     <span style={{ fontSize: 11, color: pwForm.next.length < 6 ? '#ff6b6b' : pwForm.next.length < 10 ? '#ffaa44' : '#4cca7a' }}>
                       {pwForm.next.length < 6 ? 'Too short' : pwForm.next.length < 10 ? 'Fair' : 'Strong'}
@@ -1363,10 +1352,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
         )}
       </div>
 
-      {/* ── MAIN GRID ── */}
       <div className="profile-grid">
-
-        {/* Account Details */}
         <div className="profile-section-card">
           <div className="profile-section-header">
             <span className="profile-section-title">Account Details</span>
@@ -1391,7 +1377,6 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           }
         </div>
 
-        {/* Listening Stats — real data, no "Coming Soon" */}
         <div className="profile-section-card">
           <div className="profile-section-header">
             <span className="profile-section-title">Listening Stats</span>
@@ -1415,15 +1400,13 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
               <div className="stat-sub">since you joined</div>
             </div>
           </div>
-
-          {/* Mini feature badges */}
           <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {[
-              { label: 'Playlists',     icon: '≡', always: true  },
-              { label: 'Liked Songs',   icon: '♥', always: true  },
-              { label: 'Voice DJ',      icon: '🎙', elite: true  },
-              { label: 'Lyrics',        icon: '🎤', elite: true  },
-              { label: 'Shuffle & Loop',icon: '🔀', elite: true  },
+              { label: 'Playlists',      icon: '≡', always: true },
+              { label: 'Liked Songs',    icon: '♥', always: true },
+              { label: 'Voice DJ',       icon: '🎙', elite: true },
+              { label: 'Lyrics',         icon: '🎤', elite: true },
+              { label: 'Shuffle & Loop', icon: '🔀', elite: true },
             ].map(f => {
               const active = f.always || (f.elite && isPremium)
               return (
@@ -1443,10 +1426,8 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
             })}
           </div>
         </div>
-
       </div>
 
-      {/* ── LOG OUT ── */}
       <div style={{ padding: '0 40px 48px' }}>
         <button className="btn btn-reject" onClick={onLogout}
           style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
@@ -1458,7 +1439,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
 }
 
 /* ════════════════════════════════════════════════════════
-   SUBSCRIPTION VIEW — Two-card layout (Standard vs Elite)
+   SUBSCRIPTION VIEW
 ════════════════════════════════════════════════════════ */
 function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
   const [loading, setLoading]             = useState(false)
@@ -1501,24 +1482,24 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
     { text: '20 songs / day limit',        ok: false },
     { text: '6 skips / day limit',         ok: false },
     { text: 'Shuffle only — no on-demand', ok: false },
+    { text: 'No Shuffle & Loop control',   ok: false },
     { text: 'No Voice DJ',                 ok: false },
   ]
 
   const eliteFeatures = [
-    { text: 'Everything in Standard',      ok: true },
-    { text: 'Unlimited on-demand plays',   ok: true },
-    { text: 'Unlimited skips',             ok: true },
-    { text: 'Full song navigation',        ok: true },
-    { text: 'Voice DJ — AI track intros',  ok: true },
-    { text: 'Elite Glow UI & gold theme',  ok: true },
-    { text: 'Early access to releases',    ok: true },
-    { text: 'Priority support',            ok: true },
+    { text: 'Everything in Standard',       ok: true },
+    { text: 'Unlimited on-demand plays',    ok: true },
+    { text: 'Unlimited skips',              ok: true },
+    { text: 'Full song navigation',         ok: true },
+    { text: 'Shuffle & Loop control',       ok: true },
+    { text: 'Voice DJ — AI track intros',   ok: true },
+    { text: 'Elite Glow UI & gold theme',   ok: true },
+    { text: 'Early access to releases',     ok: true },
+    { text: 'Priority support',             ok: true },
   ]
 
   return (
     <div className="sub-page fade-up">
-
-      {/* Hero */}
       <div className="sub-hero">
         <span className="sub-hero-eyebrow">Synith AI · Plans</span>
         <h1 className="sub-hero-title">
@@ -1534,10 +1515,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
         </div>
       </div>
 
-      {/* Two-card comparison */}
       <div className="sub-cards-row">
-
-        {/* Standard card */}
         <div className={`sub-plan-card ${!isPremium ? 'sub-plan-card-current' : ''}`}>
           <div className="sub-card-header">
             <div className="sub-card-name">FREE</div>
@@ -1563,7 +1541,6 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
           </div>
         </div>
 
-        {/* Elite card */}
         <div className={`sub-plan-card sub-plan-card-elite ${isPremium ? 'sub-plan-card-current' : ''}`}>
           <div className="sub-card-popular">MOST POPULAR</div>
           <div className="sub-card-header">
@@ -1606,12 +1583,10 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
             )}
           </div>
         </div>
-
       </div>
 
       {error && <div className="sub-error">{error}</div>}
 
-      {/* FAQ */}
       <div className="sub-faq">
         <div className="sub-faq-title">Frequently Asked Questions</div>
         <div className="sub-faq-grid">
@@ -1619,8 +1594,8 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
             { q: 'Can I cancel anytime?',     a: 'Yes. Cancel from Manage Subscription and keep Elite until billing period ends.' },
             { q: 'What payment methods?',      a: 'All major credit and debit cards via Stripe. No hidden fees.' },
             { q: 'Is billing automatic?',      a: "Yes, Elite renews monthly. You'll get an email reminder before each charge." },
-            { q: 'What is the Voice DJ?',      a: 'Elite members get an AI-spoken intro for each track using your device\'s speech engine.' },
-            { q: 'What is Elite Glow UI?',     a: 'Your entire dashboard transforms — golden sidebar, glowing player bar, and an Elite badge.' },
+            { q: 'What is the Voice DJ?',      a: "Elite members get an AI-spoken intro for each track using your device's speech engine." },
+            { q: 'What is Shuffle & Loop?',    a: 'Elite members can randomize their queue with Shuffle, and replay tracks or full queues with Loop (one or all).' },
             { q: 'What happens if I cancel?',  a: 'You keep Elite until end of paid period, then revert to Standard (Free).' },
           ].map(item => (
             <div className="sub-faq-item" key={item.q}>
@@ -1645,38 +1620,31 @@ function FullscreenPlayer({
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-  /* ── Lyrics state (Elite only) ── */
-  const [lyrics, setLyrics]       = useState(null)
-  const [lyricsLoading, setLL]    = useState(false)
-  const [lyricsError, setLE]      = useState(false)
-  const [activeLine, setActive]   = useState(0)
-  const lyricsRef                 = useRef(null)
+  const [lyrics, setLyrics]     = useState(null)
+  const [lyricsLoading, setLL]  = useState(false)
+  const [lyricsError, setLE]    = useState(false)
+  const [activeLine, setActive] = useState(0)
+  const lyricsRef               = useRef(null)
+  const canvasRef               = useRef(null)
+  const animRef                 = useRef(null)
 
-  /* ── Standard tier: floating particles ── */
-  const canvasRef = useRef(null)
-  const animRef   = useRef(null)
-
-  /* fetch lyrics for Elite */
   useEffect(() => {
     if (!isPremium) return
     setLyrics(null); setLL(true); setLE(false)
     const artist = song.artist?.username || ''
     const title  = song.title || ''
-    // Call lyrics.ovh directly from browser — no server needed
-  fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
-  .then(r => r.json())
-  .then(d => {
-    if (d.lyrics) setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
-    else          setLE(true)
-  })
-  .catch(() => setLE(true))
-  .finally(() => setLL(false))
-}, [song.id, isPremium])
+    fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.lyrics) setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
+        else          setLE(true)
+      })
+      .catch(() => setLE(true))
+      .finally(() => setLL(false))
+  }, [song.id, isPremium])
 
-  /* parse lyrics into timed lines if timestamps exist, else plain lines */
   const parsedLines = useCallback(() => {
     if (!lyrics) return []
-    // LRC format: [mm:ss.xx] text
     const lrcRe = /\[(\d{2}):(\d{2})\.(\d{2})\](.*)/
     const lines = lyrics.split('\n').map(l => {
       const m = l.match(lrcRe)
@@ -1686,7 +1654,6 @@ function FullscreenPlayer({
     return lines
   }, [lyrics])
 
-  /* auto-scroll active lyric line */
   useEffect(() => {
     if (!isPremium || !lyrics) return
     const lines = parsedLines()
@@ -1706,7 +1673,6 @@ function FullscreenPlayer({
     }
   }, [activeLine])
 
-  /* Standard: animated music note particles canvas */
   useEffect(() => {
     if (isPremium) return
     const canvas = canvasRef.current
@@ -1714,7 +1680,6 @@ function FullscreenPlayer({
     const ctx = canvas.getContext('2d')
     canvas.width  = canvas.offsetWidth
     canvas.height = canvas.offsetHeight
-
     const notes = ['♪','♫','♩','♬','🎵','🎶']
     const particles = Array.from({ length: 28 }, () => ({
       x:     Math.random() * canvas.width,
@@ -1727,17 +1692,11 @@ function FullscreenPlayer({
       spin:  (Math.random() - 0.5) * 0.03,
       angle: Math.random() * Math.PI * 2,
     }))
-
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       particles.forEach(p => {
-        p.y     -= p.speed
-        p.x     += p.drift
-        p.angle += p.spin
-        if (p.y < -40) {
-          p.y = canvas.height + 20
-          p.x = Math.random() * canvas.width
-        }
+        p.y -= p.speed; p.x += p.drift; p.angle += p.spin
+        if (p.y < -40) { p.y = canvas.height + 20; p.x = Math.random() * canvas.width }
         ctx.save()
         ctx.globalAlpha = p.alpha
         ctx.font        = `${p.size}px serif`
@@ -1752,28 +1711,21 @@ function FullscreenPlayer({
     return () => cancelAnimationFrame(animRef.current)
   }, [isPremium, song.id])
 
-  /* close on Escape */
   useEffect(() => {
     const h = e => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
 
-  const lines = parsedLines()
+  const lines    = parsedLines()
   const hasTimed = lines.some(l => l.time !== null)
 
   return (
     <div className="fs-overlay" onClick={onClose}>
-      {/* blurred bg */}
       <div className="fs-bg" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }} />
       <div className="fs-bg-dim" />
-
       <div className="fs-modal" onClick={e => e.stopPropagation()}>
-
-        {/* close */}
         <button className="fs-close" onClick={onClose} title="Close (Esc)">⌄</button>
-
-        {/* LEFT — cover + controls */}
         <div className="fs-left">
           <div className={`fs-cover-wrap ${playing ? 'fs-cover-spinning' : ''}`}>
             <div className="fs-cover">
@@ -1782,24 +1734,19 @@ function FullscreenPlayer({
                 : <div className="fs-cover-fallback">♪</div>
               }
             </div>
-            {/* vinyl ring */}
             <div className="fs-vinyl-ring" />
           </div>
-
           <div className="fs-song-info">
             <div className="fs-song-title">{song.title}</div>
             <div className="fs-song-artist">{song.artist?.username || '—'}</div>
             {song.genre && <div className="fs-song-genre">{song.genre}</div>}
           </div>
-
           <div className="fs-like-row">
             <button className={`fs-like-btn ${liked ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
               {liked ? '♥' : '♡'}
             </button>
             {isPremium && <span className="fs-elite-tag">👑 Elite</span>}
           </div>
-
-          {/* progress */}
           <div className="fs-progress-wrap">
             <input type="range" min={0} max={100}
               value={duration ? (current / duration) * 100 : 0}
@@ -1810,8 +1757,6 @@ function FullscreenPlayer({
               <span>{fmt(duration)}</span>
             </div>
           </div>
-
-          {/* playback buttons */}
           <div className="fs-controls">
             <button className="fs-btn" onClick={onPrev} disabled={idx === 0 || skipsOut} title="Previous">⏮</button>
             <button className="fs-btn fs-play" onClick={onTogglePlay}>{playing ? '⏸' : '▶'}</button>
@@ -1820,22 +1765,18 @@ function FullscreenPlayer({
           <div className="fs-track-count">{idx + 1} / {total}</div>
         </div>
 
-        {/* RIGHT — lyrics (Elite) OR locked panel (Standard) */}
         <div className="fs-right">
           {isPremium ? (
-            /* ── ELITE: Lyrics panel ── */
             <div className="fs-lyrics-panel">
               <div className="fs-lyrics-header">
                 <span className="fs-lyrics-title">🎤 Lyrics</span>
                 {lyricsLoading && <span className="fs-lyrics-loading">Loading…</span>}
               </div>
-
               {lyricsLoading && (
                 <div className="fs-lyrics-loading-state">
                   {[1,2,3,4,5].map(i => <div key={i} className="fs-lyric-skeleton" style={{ width: `${50+Math.random()*40}%`, animationDelay: `${i*0.1}s` }} />)}
                 </div>
               )}
-
               {lyricsError && !lyricsLoading && (
                 <div className="fs-lyrics-unavail">
                   <div style={{ fontSize: 32, opacity: 0.3 }}>🎤</div>
@@ -1843,7 +1784,6 @@ function FullscreenPlayer({
                   <div style={{ fontSize: 12, opacity: 0.5, marginTop: 4 }}>Try searching on Genius or AZLyrics.</div>
                 </div>
               )}
-
               {lyrics && !lyricsLoading && (
                 <div className="fs-lyrics-scroll" ref={lyricsRef}>
                   {lines.map((line, i) => {
@@ -1859,7 +1799,6 @@ function FullscreenPlayer({
               )}
             </div>
           ) : (
-            /* ── STANDARD: Locked panel with particles + upsell ── */
             <div className="fs-locked-panel">
               <canvas ref={canvasRef} className="fs-particles-canvas" />
               <div className="fs-locked-content">
@@ -1872,7 +1811,7 @@ function FullscreenPlayer({
                   <div className="fs-locked-icon">🔒</div>
                   <div className="fs-locked-title">Lyrics are Elite-only</div>
                   <div className="fs-locked-desc">
-                    Upgrade to Elite to see real-time lyrics, synced to every beat — plus Voice DJ, unlimited plays, and more.
+                    Upgrade to Elite to see real-time lyrics, synced to every beat — plus Voice DJ, unlimited plays, Shuffle & Loop, and more.
                   </div>
                   <button className="btn btn-premium fs-upgrade-btn" onClick={onUpgrade}>
                     👑 Upgrade to Elite — ₱199/mo
@@ -1882,16 +1821,19 @@ function FullscreenPlayer({
             </div>
           )}
         </div>
-
       </div>
     </div>
   )
 }
 
 /* ════════════════════════════════════════════════════════
-   PLAYER BAR
+   PLAYER BAR — with Shuffle & Loop
 ════════════════════════════════════════════════════════ */
-function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, isPremium, shuffleMode, usage, onLimitHit, onUpgrade }) {
+function PlayerBar({
+  song, songs, onChangeSong, onSkip, onClose, liked, onLike,
+  isPremium, isShuffled, loopMode, onShuffleToggle, onLoopToggle,
+  usage, onLimitHit, onUpgrade
+}) {
   const audioRef                = useRef(null)
   const [playing, setPlaying]   = useState(false)
   const [current, setCurrent]   = useState(0)
@@ -1899,7 +1841,21 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
   const [volume, setVolume]     = useState(0.8)
   const [muted, setMuted]       = useState(false)
   const [fullscreen, setFS]     = useState(false)
-  const idx = songs.findIndex(s => s.id === song.id)
+
+  // Build effective queue — shuffle for Elite if enabled, forced-shuffle for Standard
+  const queue = useMemo(() => {
+    if (!isPremium) {
+      // Standard always gets a shuffled queue (set at playSong time), keep as-is
+      return songs
+    }
+    if (!isShuffled) return songs
+    const currentIdx = songs.findIndex(s => s.id === song.id)
+    const rest       = songs.filter(s => s.id !== song.id)
+    const shuffled   = [...rest].sort(() => Math.random() - 0.5)
+    return currentIdx >= 0 ? [songs[currentIdx], ...shuffled] : [song, ...shuffled]
+  }, [isShuffled, song.id, songs, isPremium]) // eslint-disable-line
+
+  const idx = queue.findIndex(s => s.id === song.id)
 
   useEffect(() => {
     if (!audioRef.current) return
@@ -1911,6 +1867,23 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
     if (audioRef.current) audioRef.current.volume = muted ? 0 : volume
   }, [volume, muted])
 
+  function handleEnded() {
+    if (loopMode === 'one') {
+      // Loop current track
+      audioRef.current.currentTime = 0
+      audioRef.current.play()
+      return
+    }
+    if (idx < queue.length - 1) {
+      // Play next
+      onChangeSong(queue[idx + 1])
+    } else if (loopMode === 'all') {
+      // Loop back to beginning of queue
+      onChangeSong(queue[0])
+    }
+    // If loopMode === 'none' and at end, stop playing
+  }
+
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
   function togglePlay() {
@@ -1920,42 +1893,49 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
   }
 
   function handlePrev() {
-    if (isPremium) { if (idx > 0) onChangeSong(songs[idx - 1]) }
-    else            { onSkip('prev', idx, songs) }
+    if (isPremium) { if (idx > 0) onChangeSong(queue[idx - 1]) }
+    else            { onSkip('prev', idx, queue) }
   }
 
   function handleNext() {
-    if (isPremium) { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }
-    else            { onSkip('next', idx, songs) }
-  }
-
-  function handleSeek(val) {
-    if (audioRef.current) audioRef.current.currentTime = (val / 100) * duration
+    if (isPremium) { if (idx < queue.length - 1) onChangeSong(queue[idx + 1]) }
+    else            { onSkip('next', idx, queue) }
   }
 
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const skipsOut = !isPremium && usage?.skipsRemaining === 0
 
+  // Loop button label/icon cycling: none → all → one → none
+  const loopIcon  = loopMode === 'one' ? '🔂' : '🔁'
+  const loopTitle =
+    loopMode === 'none' ? 'Loop: Off — click to enable'
+    : loopMode === 'all' ? 'Loop: All — click for Loop One'
+    : 'Loop: One — click to disable'
+
+  // Shared locked-button badge (gold star = Elite feature)
+  const eliteBadge = (
+    <span style={{
+      position: 'absolute', top: -4, right: -4,
+      width: 13, height: 13, borderRadius: '50%',
+      background: '#d4a017', color: '#000',
+      fontSize: 7, fontWeight: 800,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      lineHeight: 1, pointerEvents: 'none',
+    }}>★</span>
+  )
+
   return (
     <>
       {fullscreen && (
         <FullscreenPlayer
-          song={song}
-          playing={playing}
-          current={current}
-          duration={duration}
+          song={song} playing={playing} current={current} duration={duration}
           onTogglePlay={togglePlay}
-          onSeek={handleSeek}
-          onPrev={handlePrev}
-          onNext={handleNext}
+          onSeek={val => { if (audioRef.current) audioRef.current.currentTime = (val / 100) * duration }}
+          onPrev={handlePrev} onNext={handleNext}
           onClose={() => setFS(false)}
-          liked={liked}
-          onLike={onLike}
-          isPremium={isPremium}
+          liked={liked} onLike={onLike} isPremium={isPremium}
           onUpgrade={() => { setFS(false); onUpgrade() }}
-          idx={idx}
-          total={songs.length}
-          skipsOut={skipsOut}
+          idx={idx} total={queue.length} skipsOut={skipsOut}
         />
       )}
 
@@ -1964,9 +1944,10 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
           src={`${BASE}/api/songs/stream/${song.filePath}`}
           onTimeUpdate={e => setCurrent(e.target.currentTime)}
           onLoadedMetadata={e => setDuration(e.target.duration)}
-          onEnded={() => { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }}
+          onEnded={handleEnded}
         />
 
+        {/* Song info */}
         <div className="player-info">
           <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
             {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
@@ -1981,7 +1962,31 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
           </button>
         </div>
 
+        {/* Controls */}
         <div className="player-controls">
+
+          {/* Shuffle button */}
+          <button
+            className="player-btn"
+            onClick={onShuffleToggle}
+            title={isPremium
+              ? (isShuffled ? 'Shuffle: On — click to disable' : 'Shuffle: Off — click to enable')
+              : 'Shuffle — Elite only'}
+            style={{
+              position: 'relative',
+              fontSize: 15,
+              color: isPremium
+                ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)')
+                : 'rgba(255,255,255,0.18)',
+              /* active underline dot for Elite */
+              borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
+              borderRadius: 0,
+            }}
+          >
+            🔀
+            {!isPremium && eliteBadge}
+          </button>
+
           <button className="player-btn" onClick={handlePrev}
             disabled={idx === 0 || skipsOut}
             title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
@@ -1989,22 +1994,40 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
           <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
 
           <button className="player-btn" onClick={handleNext}
-            disabled={idx === songs.length - 1 || skipsOut}
+            disabled={(idx === queue.length - 1 && loopMode === 'none') || (skipsOut && !isPremium)}
             title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
+
+          {/* Loop button */}
+          <button
+            className="player-btn"
+            onClick={onLoopToggle}
+            title={isPremium ? loopTitle : 'Loop — Elite only'}
+            style={{
+              position: 'relative',
+              fontSize: 15,
+              color: isPremium
+                ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)')
+                : 'rgba(255,255,255,0.18)',
+              borderBottom: isPremium && loopMode !== 'none' ? '2px solid #e74c3c' : '2px solid transparent',
+              borderRadius: 0,
+            }}
+          >
+            {loopIcon}
+            {!isPremium && eliteBadge}
+          </button>
 
           <div className="player-progress">
             <span className="player-time">{fmt(current)}</span>
-            <input type="range" min={0} max={100} value={duration ? (current / duration) * 100 : 0}
+            <input type="range" min={0} max={100}
+              value={duration ? (current / duration) * 100 : 0}
               onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
               className="player-slider" />
             <span className="player-time">{fmt(duration)}</span>
           </div>
         </div>
 
+        {/* Volume + extras */}
         <div className="player-volume">
-          {!isPremium && (
-            <span title="Shuffle mode — upgrade to Elite for full control" style={{ fontSize: 16, opacity: 0.45, cursor: 'default' }}>🔀</span>
-          )}
           {isPremium && (
             <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
           )}

@@ -40,7 +40,7 @@ export default function Register() {
       if (isArtist) {
         navigate('/artist/apply')  // go straight to artist application
       } else {
-        navigate('/home')
+        navigate('/login')
       }
     } catch {
       setError('Cannot connect to server. Make sure the backend is running.')
