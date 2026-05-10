@@ -9,7 +9,7 @@ const multer      = require("multer");
 const path        = require("path");
 const fs          = require("fs");
 const verifyToken = require("../middleware/auth"); // → ../middleware/auth.js
-const { Song, ArtistApplication, User } = require("../models");
+const { Song, ArtistApplication, User, AlbumSong, PlaylistSong } = require("../models");
 
 const router = express.Router();
 
@@ -176,6 +176,71 @@ router.get("/my-songs", async (req, res) => {
     res.json(songs);
   } catch (err) {
     console.error("Artist /my-songs error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── EDIT SONG ──────────────────────────────────────────────
+router.put("/song/:id", upload.single("cover"), async (req, res) => {
+  try {
+    const song = await Song.findOne({ where: { id: req.params.id, artistId: req.user.id } });
+    if (!song) {
+      if (req.file) fs.unlinkSync(req.file.path);
+      return res.status(404).json({ message: "Song not found or unauthorized." });
+    }
+
+    const { title, genre, description } = req.body;
+    if (!title?.trim()) {
+      if (req.file) fs.unlinkSync(req.file.path);
+      return res.status(400).json({ message: "Song title is required." });
+    }
+
+    song.title = title.trim();
+    song.genre = genre || null;
+    song.description = description || null;
+
+    if (req.file) {
+      // Clean up old cover
+      if (song.coverPath) {
+        const oldPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+      song.coverPath = req.file.filename;
+    }
+
+    await song.save();
+    res.json({ message: "Song updated successfully.", song });
+  } catch (err) {
+    if (req.file) fs.unlinkSync(req.file.path);
+    console.error("Artist /song/:id edit error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── DELETE SONG ──────────────────────────────────────────────
+router.delete("/song/:id", async (req, res) => {
+  try {
+    const song = await Song.findOne({ where: { id: req.params.id, artistId: req.user.id } });
+    if (!song) return res.status(404).json({ message: "Song not found or unauthorized." });
+
+    // Clean up related records
+    await AlbumSong.destroy({ where: { songId: song.id } });
+    await PlaylistSong.destroy({ where: { songId: song.id } });
+
+    // Clean up physical files
+    if (song.filePath) {
+      const audioPath = path.join(__dirname, "..", "uploads", "songs", song.filePath);
+      if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
+    }
+    if (song.coverPath) {
+      const coverPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
+      if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
+    }
+
+    await song.destroy();
+    res.json({ message: "Song deleted." });
+  } catch (err) {
+    console.error("Artist /song/:id delete error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
 });

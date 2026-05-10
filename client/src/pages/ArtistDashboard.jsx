@@ -384,9 +384,6 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying }) {
         <div className="song-artist">{song.artist?.username || 'You'}</div>
         {song.genre && <div className="song-genre">{song.genre}</div>}
       </div>
-      <button className={`song-like-btn ${liked ? 'liked' : ''}`} onClick={e => { e.stopPropagation(); onLike(song.id) }}>
-        {liked ? '♥' : '♡'}
-      </button>
     </div>
   )
 }
@@ -594,6 +591,142 @@ function UploadView({ isApproved, isPending, onDone }) {
 function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
   const cUrl = p => p ? `${BASE}/uploads/covers/${p}` : null
   const approvedSongs = songs.filter(s => s.status === 'approved')
+
+  const [mode, setMode] = useState('list')
+  const [editingSong, setEditingSong] = useState(null)
+  const [editForm, setEditForm] = useState({ title:'', genre:'', description:'' })
+  const [coverFile, setCoverFile] = useState(null)
+  const [coverPreview, setCoverPreview] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const coverRef = useRef()
+
+  function startEdit(song) {
+    setEditingSong(song)
+    setEditForm({ title: song.title || '', genre: song.genre || '', description: song.description || '' })
+    setCoverFile(null)
+    setCoverPreview(song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null)
+    setMsg(null)
+    setMode('edit')
+  }
+
+  async function handleEditSubmit(e) {
+    e.preventDefault()
+    if (!editForm.title.trim()) { setMsg({ type:'error', text:'Song title is required.' }); return }
+    setSaving(true); setMsg(null)
+    const fd = new FormData()
+    fd.append('title', editForm.title.trim())
+    if (editForm.genre) fd.append('genre', editForm.genre)
+    if (editForm.description) fd.append('description', editForm.description)
+    if (coverFile) fd.append('cover', coverFile)
+
+    try {
+      const res = await fetch(`${BASE}/api/artist/song/${editingSong.id}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: fd
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        setMsg({ type:'success', text:'Song updated!' })
+        onRefresh()
+        setTimeout(() => setMode('list'), 1500)
+      } else {
+        setMsg({ type:'error', text: data.message || 'Update failed.' })
+      }
+    } catch {
+      setMsg({ type:'error', text:'Network error.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete(song) {
+    if (!confirm(`Are you sure you want to delete "${song.title}"?`)) return
+    try {
+      const res = await fetch(`${BASE}/api/artist/song/${song.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        onRefresh()
+      } else {
+        const data = await res.json()
+        alert(data.message || 'Failed to delete song.')
+      }
+    } catch {
+      alert('Network error.')
+    }
+  }
+
+  if (mode === 'edit') {
+    return (
+      <div className="upload-stage fade-up">
+        <form className="upload-details-panel" onSubmit={handleEditSubmit}>
+          <div className="upload-details-left">
+            <div
+              className="upload-cover-canvas"
+              style={{ backgroundImage: coverPreview ? `url(${coverPreview})` : undefined }}
+              onClick={() => coverRef.current.click()}
+            >
+              <input ref={coverRef} type="file" accept="image/*" style={{ display:'none' }}
+                onChange={e => { const f=e.target.files[0]; if(f){setCoverFile(f);setCoverPreview(URL.createObjectURL(f))} }} />
+              {!coverPreview && (
+                <div className="upload-cover-placeholder">
+                  <span>🖼</span>
+                  <span>Add Cover Art</span>
+                </div>
+              )}
+              {coverPreview && (
+                <div className="upload-cover-edit">✎ Change</div>
+              )}
+            </div>
+          </div>
+
+          <div className="upload-details-right">
+            <div className="upload-details-heading">
+              <span className="upload-details-title">Edit Song Details</span>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Song Title *</label>
+              <input className="form-input upload-input-lg" placeholder="e.g. Midnight Drive"
+                value={editForm.title} onChange={e=>setEditForm(p=>({...p,title:e.target.value}))} required />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Genre</label>
+              <SearchableSelect
+                options={GENRES}
+                value={editForm.genre}
+                onChange={g => setEditForm(p => ({ ...p, genre: g }))}
+                placeholder="Pick a genre..."
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Description</label>
+              <textarea className="form-textarea" rows={3}
+                placeholder="Tell listeners what this song is about..."
+                value={editForm.description} onChange={e=>setEditForm(p=>({...p,description:e.target.value}))} />
+            </div>
+
+            {msg && (
+              <div className={`upload-msg ${msg.type}`}>{msg.text}</div>
+            )}
+
+            <div style={{ display:'flex', gap:12, marginTop: 8 }}>
+              <button type="button" className="btn btn-ghost" onClick={() => setMode('list')} disabled={saving}>← Cancel</button>
+              <button type="submit" className="btn btn-red upload-submit-btn" disabled={saving}>
+                {saving ? 'Saving...' : '💾 Save Changes'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    )
+  }
+
   return (
     <div style={{ display:'flex', flexDirection:'column', gap:20 }}>
       <div className="card fade-up">
@@ -624,12 +757,20 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
                   <td><span className={`badge badge-${s.status}`}>{s.status}</span></td>
                   <td>{new Date(s.createdAt).toLocaleDateString()}</td>
                   <td>
-                    {s.status === 'approved' && (
-                      <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12, color: currentSong?.id === s.id ? '#e74c3c' : undefined, borderColor: currentSong?.id === s.id ? 'rgba(231,76,60,0.4)' : undefined }}
-                        onClick={() => onPlay(s, approvedSongs)}>
-                        {currentSong?.id === s.id ? '⏸ Playing' : '▶ Play'}
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      {s.status === 'approved' && (
+                        <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12, color: currentSong?.id === s.id ? '#e74c3c' : undefined, borderColor: currentSong?.id === s.id ? 'rgba(231,76,60,0.4)' : undefined }}
+                          onClick={() => onPlay(s, approvedSongs)}>
+                          {currentSong?.id === s.id ? '⏸ Playing' : '▶ Play'}
+                        </button>
+                      )}
+                      <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12 }} onClick={() => startEdit(s)}>
+                        ✎ Edit
                       </button>
-                    )}
+                      <button className="btn btn-reject" style={{ padding:'5px 12px', fontSize:12 }} onClick={() => handleDelete(s)}>
+                        🗑 Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -865,7 +1006,13 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
     return (
       <div className="album-create-stage fade-up">
         <div className="album-create-header">
-          <button className="btn btn-ghost" style={{ padding:'7px 14px', fontSize:12 }} onClick={() => { setMode('shelf'); setMsg(null) }}>← Back</button>
+          <button className="btn btn-ghost" style={{ padding:'7px 14px', fontSize:12 }} onClick={() => { 
+            setMode('shelf'); 
+            setMsg(null);
+            setNewAlbum({ title:'', description:'', genre:'' });
+            setCoverFile(null);
+            setCoverPreview(null);
+          }}>← Back</button>
           <span className="album-create-title">Create New Album</span>
         </div>
         <form onSubmit={createAlbum} className="album-create-form">
@@ -1344,9 +1491,6 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
           <div className="player-title">{song.title}</div>
           <div className="player-artist">{song.artist?.username || 'You'}</div>
         </div>
-        <button className={`player-like ${liked.includes(song.id)?'liked':''}`} onClick={() => onLike(song.id)}>
-          {liked.includes(song.id) ? '♥' : '♡'}
-        </button>
       </div>
       <div className="player-controls">
         <button className="player-btn" onClick={() => idx > 0 && onChangeSong(songs[idx-1])} disabled={idx===0}>⏮</button>

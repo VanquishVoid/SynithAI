@@ -4,12 +4,33 @@
 // Protected by verifyToken + adminOnly middleware.
 // ─────────────────────────────────────────────────────────────
 
-const express    = require("express");
+const express     = require("express");
+const multer      = require("multer");
+const path        = require("path");
+const fs          = require("fs");
 const verifyToken = require("../middleware/auth");      // JWT check  → ../middleware/auth.js
 const adminOnly   = require("../middleware/adminOnly"); // Role check → ../middleware/adminOnly.js
-const { User, Song, ArtistApplication } = require("../models");
+const { User, Song, ArtistApplication, AlbumSong, PlaylistSong } = require("../models");
 
 const router = express.Router();
+
+// ─── Multer storage config ────────────────────────────────────
+const coversDir = path.join(__dirname, "..", "uploads", "covers");
+if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, coversDir),
+  filename: (req, file, cb) => {
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+    cb(null, unique + path.extname(file.originalname).toLowerCase());
+  },
+});
+const upload = multer({
+  storage,
+  fileFilter: (req, file, cb) => {
+    file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only."), false);
+  },
+});
 
 // Apply both guards to every route in this file
 router.use(verifyToken);
@@ -130,6 +151,63 @@ router.get("/users", async (req, res) => {
     res.json(users);
   } catch (err) {
     console.error("Admin /users error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── EDIT SONG ──────────────────────────────────────────────
+router.put("/song/:id", upload.single("cover"), async (req, res) => {
+  try {
+    const song = await Song.findByPk(req.params.id);
+    if (!song) {
+      if (req.file) fs.unlinkSync(req.file.path);
+      return res.status(404).json({ message: "Song not found." });
+    }
+
+    const { title, genre, description } = req.body;
+    if (title !== undefined) song.title = title.trim();
+    if (genre !== undefined) song.genre = genre || null;
+    if (description !== undefined) song.description = description || null;
+
+    if (req.file) {
+      if (song.coverPath) {
+        const oldPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
+        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
+      }
+      song.coverPath = req.file.filename;
+    }
+
+    await song.save();
+    res.json({ message: "Song updated successfully.", song });
+  } catch (err) {
+    if (req.file) fs.unlinkSync(req.file.path);
+    console.error("Admin edit song error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── DELETE SONG ──────────────────────────────────────────────
+router.delete("/song/:id", async (req, res) => {
+  try {
+    const song = await Song.findByPk(req.params.id);
+    if (!song) return res.status(404).json({ message: "Song not found." });
+
+    await AlbumSong.destroy({ where: { songId: song.id } });
+    await PlaylistSong.destroy({ where: { songId: song.id } });
+
+    if (song.filePath) {
+      const audioPath = path.join(__dirname, "..", "uploads", "songs", song.filePath);
+      if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
+    }
+    if (song.coverPath) {
+      const coverPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
+      if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
+    }
+
+    await song.destroy();
+    res.json({ message: "Song deleted." });
+  } catch (err) {
+    console.error("Admin delete song error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
 });

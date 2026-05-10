@@ -4,17 +4,17 @@ import '../styles/Dashboard.css'
 import '../styles/Player.css'
 
 const NAV = [
-  { icon: '⊞', label: 'Home',         view: 'home'         },
-  { icon: '♪', label: 'Browse',       view: 'browse'       },
-  { icon: '♡', label: 'Library',      view: 'library'      },
-  { icon: '≡', label: 'Playlist',     view: 'playlist'     },
-  { icon: '◎', label: 'Profile',      view: 'profile'      },
+  { icon: '⊞', label: 'Home', view: 'home' },
+  { icon: '♪', label: 'Browse', view: 'browse' },
+  { icon: '♡', label: 'Library', view: 'library' },
+  { icon: '≡', label: 'Playlist', view: 'playlist' },
+  { icon: '◎', label: 'Profile', view: 'profile' },
   { icon: '★', label: 'Subscription', view: 'subscription' },
 ]
-const BASE             = 'http://localhost:5000'
-const authHdr          = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
+const BASE = 'http://localhost:5000'
+const authHdr = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
 const FREE_DAILY_LIMIT = 20
-const FREE_SKIP_LIMIT  = 6
+const FREE_SKIP_LIMIT = 6
 
 /* ════════════════════════════════════════════════════════
    VOICE DJ — Web Speech API for Premium users
@@ -40,13 +40,13 @@ function useVoiceDJ(isPremium) {
       `Playing now: ${song.title}.`,
       `${song.artist?.username || 'This artist'} brings you ${song.title}.`,
     ]
-    const line  = intros[Math.floor(Math.random() * intros.length)]
+    const line = intros[Math.floor(Math.random() * intros.length)]
     setToast({ visible: true, message: line })
-    const utter     = new SpeechSynthesisUtterance(line)
-    utter.rate      = 0.92
-    utter.pitch     = 1.05
-    utter.volume    = 0.85
-    const voices    = window.speechSynthesis.getVoices()
+    const utter = new SpeechSynthesisUtterance(line)
+    utter.rate = 0.92
+    utter.pitch = 1.05
+    utter.volume = 0.85
+    const voices = window.speechSynthesis.getVoices()
     const preferred = voices.find(v => /samantha|daniel|karen|moira|alex/i.test(v.name))
     if (preferred) utter.voice = preferred
     utter.onend = () => {
@@ -63,10 +63,10 @@ function useVoiceDJ(isPremium) {
    SEARCHABLE SELECT
 ════════════════════════════════════════════════════════ */
 function SearchableSelect({ options, value, onChange, placeholder = 'Search genre...' }) {
-  const [open, setOpen]   = useState(false)
+  const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const ref               = useRef(null)
-  const filtered          = query.trim()
+  const ref = useRef(null)
+  const filtered = query.trim()
     ? options.filter(o => o.toLowerCase().includes(query.toLowerCase()))
     : options
 
@@ -128,12 +128,12 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Search genr
 ════════════════════════════════════════════════════════ */
 function UsageBar({ usage, onUpgrade }) {
   if (!usage || usage.isPremium) return null
-  const playPct  = Math.min(100, (usage.dailyPlays  / usage.dailyLimit)  * 100)
-  const skipPct  = Math.min(100, (usage.skipsUsed   / usage.skipLimit)   * 100)
+  const playPct = Math.min(100, (usage.dailyPlays / usage.dailyLimit) * 100)
+  const skipPct = Math.min(100, (usage.skipsUsed / usage.skipLimit) * 100)
   const playWarn = usage.playsRemaining <= 5
   const skipWarn = usage.skipsRemaining <= 2
-  const playOut  = usage.playsRemaining === 0
-  const skipOut  = usage.skipsRemaining === 0
+  const playOut = usage.playsRemaining === 0
+  const skipOut = usage.skipsRemaining === 0
 
   return (
     <div className={`usage-bar ${playOut || skipOut ? 'usage-bar-warning' : ''}`}>
@@ -239,7 +239,7 @@ function VoiceDJToast({ toast }) {
         <span className="voice-dj-message">{toast.message}</span>
       </div>
       <div className="voice-dj-wave">
-        {[1,2,3,4,5].map(i => <div key={i} className="voice-dj-bar" />)}
+        {[1, 2, 3, 4, 5].map(i => <div key={i} className="voice-dj-bar" />)}
       </div>
     </div>
   )
@@ -252,23 +252,27 @@ export default function UserDashboard() {
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [view, setView]                 = useState('home')
-  const [user, setUser]                 = useState(null)
-  const [songs, setSongs]               = useState([])
-  const [playlist, setPlaylist]         = useState([])
-  const [currentSong, setCurrentSong]   = useState(null)
+  const [view, setView] = useState('home')
+  const [user, setUser] = useState(null)
+  const [songs, setSongs] = useState([])
+  const [playlist, setPlaylist] = useState([])
+  const [publicPlaylists, setPublicPlaylists] = useState([])
+  const [currentSong, setCurrentSong] = useState(null)
   const [currentQueue, setCurrentQueue] = useState([])
-  const [liked, setLiked]               = useState([])
-  const [subStatus, setSubStatus]       = useState('free')
-  const [subEndsAt, setSubEndsAt]       = useState(null)
-  const [ctxMenu, setCtxMenu]           = useState(null)
-  const [usage, setUsage]               = useState(null)
-  const [limitModal, setLimitModal]     = useState(null)
+  const [liked, setLiked] = useState([])
+  const [subStatus, setSubStatus] = useState('free')
+  const [subEndsAt, setSubEndsAt] = useState(null)
+  const [ctxMenu, setCtxMenu] = useState(null)
+  const [usage, setUsage] = useState(null)
+  const [limitModal, setLimitModal] = useState(null)
   const [premiumModal, setPremiumModal] = useState(null) // 'shuffle' | 'loop'
+  const [openPlaylistReq, setOpenPlaylistReq] = useState(null)
+  const [openPlaylistSource, setOpenPlaylistSource] = useState(null)
+  const [browseState, setBrowseState] = useState({ search: '', genre: '', type: 'songs' })
 
   // Shuffle & Loop state — Elite only
-  const [isShuffled, setIsShuffled]   = useState(false)
-  const [loopMode, setLoopMode]       = useState('none') // 'none' | 'all' | 'one'
+  const [isShuffled, setIsShuffled] = useState(false)
+  const [loopMode, setLoopMode] = useState('none') // 'none' | 'all' | 'one'
 
   const isPremium = subStatus === 'premium'
   const { speak, toast: djToast } = useVoiceDJ(isPremium)
@@ -289,6 +293,7 @@ export default function UserDashboard() {
     setUser(parsed)
     loadSongs()
     loadPlaylist()
+    loadPublicPlaylists()
     loadSubStatus()
     loadUsage()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
@@ -308,14 +313,21 @@ export default function UserDashboard() {
     try {
       const res = await fetch(`${BASE}/api/songs/approved`, { headers: authHdr() })
       if (res.ok) setSongs(await res.json())
-    } catch {}
+    } catch { }
   }
 
   async function loadPlaylist() {
     try {
       const res = await fetch(`${BASE}/api/playlist/my`, { headers: authHdr() })
       if (res.ok) setPlaylist(await res.json())
-    } catch {}
+    } catch { }
+  }
+
+  async function loadPublicPlaylists() {
+    try {
+      const res = await fetch(`${BASE}/api/playlist/public`, { headers: authHdr() })
+      if (res.ok) setPublicPlaylists(await res.json())
+    } catch { }
   }
 
   async function loadSubStatus() {
@@ -325,19 +337,19 @@ export default function UserDashboard() {
         const data = await res.json()
         setSubStatus(data.status)
         setSubEndsAt(data.endsAt)
-        const stored  = JSON.parse(localStorage.getItem('user') || '{}')
+        const stored = JSON.parse(localStorage.getItem('user') || '{}')
         const updated = { ...stored, subscriptionStatus: data.status }
         localStorage.setItem('user', JSON.stringify(updated))
         setUser(updated)
       }
-    } catch {}
+    } catch { }
   }
 
   async function loadUsage() {
     try {
       const res = await fetch(`${BASE}/api/songs/my-usage`, { headers: authHdr() })
       if (res.ok) setUsage(await res.json())
-    } catch {}
+    } catch { }
   }
 
   async function playSong(song, queue) {
@@ -351,14 +363,14 @@ export default function UserDashboard() {
         return
       }
       if (!isPremium) loadUsage()
-    } catch {}
+    } catch { }
 
     let resolvedQueue = queue || songs
     // For free users, always shuffle the queue
     if (!isPremium) {
-      const others   = resolvedQueue.filter(s => s.id !== song.id)
+      const others = resolvedQueue.filter(s => s.id !== song.id)
       const shuffled = [...others].sort(() => Math.random() - 0.5)
-      resolvedQueue  = [song, ...shuffled]
+      resolvedQueue = [song, ...shuffled]
     }
 
     setCurrentSong(song)
@@ -382,10 +394,10 @@ export default function UserDashboard() {
         }
         setUsage(prev => prev ? {
           ...prev,
-          skipsUsed:      data.skipsUsed,
+          skipsUsed: data.skipsUsed,
           skipsRemaining: Math.max(0, FREE_SKIP_LIMIT - data.skipsUsed),
         } : prev)
-      } catch {}
+      } catch { }
     }
 
     playSong(queue[targetIdx], queue)
@@ -423,8 +435,8 @@ export default function UserDashboard() {
   }
 
   if (!user) return null
-  const initials   = (user.username || 'U').slice(0, 2).toUpperCase()
-  const avatarUrl  = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+  const initials = (user.username || 'U').slice(0, 2).toUpperCase()
+  const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
   const likedSongs = songs.filter(s => liked.includes(s.id))
 
   return (
@@ -481,7 +493,7 @@ export default function UserDashboard() {
         <nav className="sidebar-nav">
           {NAV.map(n => (
             <button key={n.view} className={`nav-item ${view === n.view ? 'active' : ''}`}
-              onClick={() => setView(n.view)}>
+              onClick={() => { setOpenPlaylistSource(null); setView(n.view); }}>
               <span className="nav-icon">{n.icon}</span>
               {n.label}
               {n.view === 'subscription' && isPremium && (
@@ -546,25 +558,34 @@ export default function UserDashboard() {
         )}
 
         <div className="dash-content">
-          {view === 'home'         && (
+          {view === 'home' && (
             <HomeView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike}
               currentSong={currentSong} isPremium={isPremium}
               onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} usage={usage} />
           )}
-          {view === 'browse'       && (
-            <BrowseView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike}
-              currentSong={currentSong} onRightClick={handleRightClick} />
+          {view === 'browse' && (
+            <BrowseView songs={songs} publicPlaylists={publicPlaylists} liked={liked} onPlay={playSong} onLike={toggleLike}
+              currentSong={currentSong} onRightClick={handleRightClick}
+              onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
+              browseState={browseState} setBrowseState={setBrowseState} />
           )}
-          {view === 'library'      && (
+          {view === 'library' && (
             <LibraryView songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike}
               currentSong={currentSong} onRightClick={handleRightClick} />
           )}
-          {view === 'playlist'     && (
+          {view === 'playlist' && (
             <PlaylistView playlist={playlist} songs={songs} onRefresh={loadPlaylist}
               onPlay={playSong} currentSong={currentSong} liked={liked}
-              onLike={toggleLike} onRightClick={handleRightClick} />
+              onLike={toggleLike} onRightClick={handleRightClick}
+              externalPlaylist={openPlaylistReq} onClearExternal={() => setOpenPlaylistReq(null)}
+              onBack={() => {
+                if (openPlaylistSource) {
+                  setView(openPlaylistSource);
+                  setOpenPlaylistSource(null);
+                }
+              }} />
           )}
-          {view === 'profile'      && (
+          {view === 'profile' && (
             <ProfileView user={user} onLogout={logout} isPremium={isPremium}
               onManageSub={() => setView('subscription')} onProfileUpdate={handleProfileUpdate} />
           )}
@@ -602,10 +623,10 @@ export default function UserDashboard() {
    CONTEXT MENU
 ════════════════════════════════════════════════════════ */
 function ContextMenu({ x, y, song, playlist, liked, onPlay, onLike, onClose, onPlaylistChange }) {
-  const [sub, setSub]           = useState(false)
-  const [adding, setAdding]     = useState(null)
+  const [sub, setSub] = useState(false)
+  const [adding, setAdding] = useState(null)
   const [feedback, setFeedback] = useState('')
-  const menuX = Math.min(x, window.innerWidth  - 230)
+  const menuX = Math.min(x, window.innerWidth - 230)
   const menuY = Math.min(y, window.innerHeight - 320)
 
   async function addToPlaylist(playlistId) {
@@ -710,7 +731,7 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying, onRightClick }) {
 
 /* ─── HOME ─── */
 function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgrade, onRightClick, usage }) {
-  const recent  = [...songs].slice(0, 6)
+  const recent = [...songs].slice(0, 6)
   const popular = [...songs].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 6)
 
   return (
@@ -778,37 +799,102 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
 }
 
 /* ─── BROWSE ─── */
-function BrowseView({ songs, liked, onPlay, onLike, currentSong, onRightClick }) {
-  const [search, setSearch] = useState('')
-  const [genre, setGenre]   = useState('')
-  const genres   = [...new Set(songs.map(s => s.genre).filter(Boolean))]
-  const filtered = songs.filter(s =>
+function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, currentSong, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
+  const { search, genre, type } = browseState
+  const setSearch = (v) => setBrowseState(s => ({ ...s, search: v }))
+  const setGenre = (v) => setBrowseState(s => ({ ...s, genre: v }))
+  const setType = (v) => setBrowseState(s => ({ ...s, type: v }))
+
+  const genres = [...new Set(songs.map(s => s.genre).filter(Boolean))]
+
+  const filteredSongs = songs.filter(s =>
     (!search || s.title.toLowerCase().includes(search.toLowerCase()) ||
       (s.artist?.username || '').toLowerCase().includes(search.toLowerCase())) &&
-    (!genre  || s.genre === genre)
+    (!genre || s.genre === genre)
   )
+
+  const filteredPlaylists = (publicPlaylists || []).filter(p =>
+  (!search || p.name.toLowerCase().includes(search.toLowerCase()) ||
+    (p.owner?.username || '').toLowerCase().includes(search.toLowerCase()))
+  )
+
+  function handlePlayPlaylist(pl) {
+    const tracks = (pl.tracks || []).sort((a, b) => a.position - b.position)
+    const trackSongs = tracks.map(t => t.song).filter(Boolean)
+    if (trackSongs.length > 0) {
+      onPlay(trackSongs[0], trackSongs)
+    }
+  }
+
   return (
     <>
-      <div className="fade-up browse-filter-row" style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 4, flexWrap: 'wrap' }}>
-        <input className="form-input" placeholder="Search songs or artists..." value={search}
+      <div className="fade-up browse-filter-row" style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
+        <input className="form-input" placeholder={type === 'songs' ? "Search songs or artists..." : "Search playlists..."} value={search}
           onChange={e => setSearch(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-        <div style={{ width: 220, flexShrink: 0 }}>
-          <SearchableSelect options={genres} value={genre} onChange={setGenre} placeholder="Filter by genre..." />
+
+        {type === 'songs' && (
+          <div style={{ width: 220, flexShrink: 0 }}>
+            <SearchableSelect options={genres} value={genre} onChange={setGenre} placeholder="Filter by genre..." />
+          </div>
+        )}
+
+        <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 4 }}>
+          <button
+            className={`btn ${type === 'songs' ? 'btn-red' : 'btn-ghost'}`}
+            style={{ padding: '6px 16px', fontSize: 13, borderRadius: 6, fontWeight: type === 'songs' ? 600 : 400 }}
+            onClick={() => setType('songs')}>Songs</button>
+          <button
+            className={`btn ${type === 'playlists' ? 'btn-red' : 'btn-ghost'}`}
+            style={{ padding: '6px 16px', fontSize: 13, borderRadius: 6, fontWeight: type === 'playlists' ? 600 : 400 }}
+            onClick={() => setType('playlists')}>Playlists</button>
         </div>
       </div>
-      {filtered.length === 0 ? (
-        <div className="card fade-up"><div className="empty-state">
-          <div className="empty-icon">🔍</div>
-          <div className="empty-title">{songs.length === 0 ? 'No songs yet' : 'No results'}</div>
-          <div className="empty-desc">{songs.length === 0 ? 'Check back later.' : 'Try a different search.'}</div>
-        </div></div>
+
+      {type === 'songs' ? (
+        filteredSongs.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">🔍</div>
+            <div className="empty-title">{songs.length === 0 ? 'No songs yet' : 'No results'}</div>
+            <div className="empty-desc">{songs.length === 0 ? 'Check back later.' : 'Try a different search.'}</div>
+          </div></div>
+        ) : (
+          <div className="songs-grid fade-up-1">
+            {filteredSongs.map(s => (
+              <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
+                liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
+            ))}
+          </div>
+        )
       ) : (
-        <div className="songs-grid fade-up-1">
-          {filtered.map(s => (
-            <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-              liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
-          ))}
-        </div>
+        filteredPlaylists.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">≡</div>
+            <div className="empty-title">{publicPlaylists.length === 0 ? 'No public playlists yet' : 'No results'}</div>
+            <div className="empty-desc">{publicPlaylists.length === 0 ? 'Wait for users to create some!' : 'Try a different search.'}</div>
+          </div></div>
+        ) : (
+          <div className="playlist-list fade-up-1">
+            {filteredPlaylists.map(pl => {
+              const count = (pl.tracks || []).length
+              const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
+              const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
+              return (
+                <div key={pl.id} className="playlist-row" onClick={() => onOpenPlaylist ? onOpenPlaylist(pl) : handlePlayPlaylist(pl)}>
+                  <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
+                    {!coverUrl && <span style={{ fontSize: 22, opacity: 0.3 }}>≡</span>}
+                  </div>
+                  <div className="playlist-row-info">
+                    <div className="playlist-row-name">{pl.name}</div>
+                    <div className="playlist-row-meta">By {pl.owner?.username || 'Unknown'} · {count} song{count !== 1 ? 's' : ''}</div>
+                    {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
+                  </div>
+                  <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
+                    onClick={e => { e.stopPropagation(); handlePlayPlaylist(pl) }}>▶ Play</button>
+                </div>
+              )
+            })}
+          </div>
+        )
       )}
     </>
   )
@@ -840,15 +926,23 @@ function LibraryView({ songs, liked, onPlay, onLike, currentSong, onRightClick }
 /* ════════════════════════════════════════════════════════
    PLAYLIST VIEW
 ════════════════════════════════════════════════════════ */
-function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, onLike, onRightClick }) {
-  const [mode, setMode]         = useState('list')
+function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, onLike, onRightClick, externalPlaylist, onClearExternal, onBack }) {
+  const [mode, setMode] = useState('list')
   const [selected, setSelected] = useState(null)
-  const [newName, setNewName]   = useState('')
-  const [newDesc, setNewDesc]   = useState('')
-  const [newVis, setNewVis]     = useState('private')
+  const [newName, setNewName] = useState('')
+  const [newDesc, setNewDesc] = useState('')
+  const [newVis, setNewVis] = useState('private')
   const [creating, setCreating] = useState(false)
-  const [msg, setMsg]           = useState(null)
+  const [msg, setMsg] = useState(null)
   const [showAddSongs, setShowAddSongs] = useState(false)
+
+  useEffect(() => {
+    if (externalPlaylist) {
+      setSelected(externalPlaylist)
+      setMode('view')
+      if (onClearExternal) onClearExternal()
+    }
+  }, [externalPlaylist, onClearExternal])
 
   async function createPlaylist(e) {
     e.preventDefault()
@@ -877,39 +971,42 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
       await fetch(`${BASE}/api/playlist/${pl.id}`, { method: 'DELETE', headers: authHdr() })
       onRefresh()
       if (selected?.id === pl.id) { setSelected(null); setMode('list') }
-    } catch {}
+    } catch { }
   }
 
   async function removeSong(playlistId, songId) {
     try {
       await fetch(`${BASE}/api/playlist/${playlistId}/songs/${songId}`, { method: 'DELETE', headers: authHdr() })
       onRefresh()
-    } catch {}
+    } catch { }
   }
 
   if (mode === 'view' && selected) {
-    const pl         = playlist.find(p => p.id === selected.id) || selected
-    const tracks     = (pl.tracks || []).sort((a, b) => a.position - b.position)
+    const pl = playlist.find(p => p.id === selected.id) || selected
+    const isOwner = playlist.some(p => p.id === pl.id)
+    const tracks = (pl.tracks || []).sort((a, b) => a.position - b.position)
     const trackSongs = tracks.map(t => t.song).filter(Boolean)
-    const trackIds   = tracks.map(t => t.songId || t.song?.id)
+    const trackIds = tracks.map(t => t.songId || t.song?.id)
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {showAddSongs && (
+        {showAddSongs && isOwner && (
           <AddSongsBrowser songs={songs} trackIds={trackIds} playlistId={pl.id}
             onClose={() => setShowAddSongs(false)}
             onAdded={() => { onRefresh(); setShowAddSongs(false) }} />
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
-            onClick={() => { setMode('list'); setSelected(null) }}>← Back</button>
+            onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack(); }}>← Back</button>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, letterSpacing: 1 }}>{pl.name}</div>
           <span className="badge badge-pending" style={{ fontSize: 10 }}>{pl.visibility}</span>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-            <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
-              onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
-            <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
-              onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
-          </div>
+          {isOwner && (
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+              <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
+              <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
+                onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
+            </div>
+          )}
         </div>
         {pl.description && <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{pl.description}</p>}
         <div className="card fade-up">
@@ -918,8 +1015,14 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
             <div className="empty-state">
               <div className="empty-icon">♪</div>
               <div className="empty-title">Empty playlist</div>
-              <div className="empty-desc">Click <strong>+ Add Songs</strong> above, or right-click any song.</div>
-              <button className="btn btn-red" style={{ marginTop: 8 }} onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
+              {isOwner ? (
+                <>
+                  <div className="empty-desc">Click <strong>+ Add Songs</strong> above, or right-click any song.</div>
+                  <button className="btn btn-red" style={{ marginTop: 8 }} onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
+                </>
+              ) : (
+                <div className="empty-desc">This playlist has no songs yet.</div>
+              )}
             </div>
           ) : (
             <>
@@ -947,8 +1050,10 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
                               style={{ fontSize: 14 }} onClick={() => onLike(s.id)}>
                               {liked.includes(s.id) ? '♥' : '♡'}
                             </button>
-                            <button className="btn btn-reject" style={{ padding: '4px 8px', fontSize: 11 }}
-                              onClick={() => removeSong(pl.id, s.id)}>Remove</button>
+                            {isOwner && (
+                              <button className="btn btn-reject" style={{ padding: '4px 8px', fontSize: 11 }}
+                                onClick={() => removeSong(pl.id, s.id)}>Remove</button>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -989,10 +1094,12 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
               <option value="public">🌐 Public — everyone</option>
             </select>
           </div>
-          {msg && <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 13,
+          {msg && <div style={{
+            padding: '10px 14px', borderRadius: 8, fontSize: 13,
             background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
             color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b',
-            border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}` }}>{msg.text}</div>}
+            border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}`
+          }}>{msg.text}</div>}
           <button className="btn btn-red" type="submit" disabled={creating} style={{ alignSelf: 'flex-start' }}>
             {creating ? 'Creating...' : '+ Create Playlist'}
           </button>
@@ -1017,9 +1124,9 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
       ) : (
         <div className="playlist-list fade-up">
           {playlist.map(pl => {
-            const count       = (pl.tracks || []).length
-            const firstCover  = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
-            const coverUrl    = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
+            const count = (pl.tracks || []).length
+            const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
+            const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
             return (
               <div key={pl.id} className="playlist-row" onClick={() => { setSelected(pl); setMode('view') }}>
                 <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
@@ -1046,16 +1153,16 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
 ════════════════════════════════════════════════════════ */
 function AddSongsBrowser({ songs, trackIds, playlistId, onClose, onAdded }) {
   const [search, setSearch] = useState('')
-  const [genre, setGenre]   = useState('')
+  const [genre, setGenre] = useState('')
   const [adding, setAdding] = useState(null)
-  const [added, setAdded]   = useState([])
+  const [added, setAdded] = useState([])
   const [errors, setErrors] = useState({})
   const genres = [...new Set(songs.map(s => s.genre).filter(Boolean))]
   const available = songs.filter(s =>
     !trackIds.includes(s.id) && !added.includes(s.id) &&
     (!search || s.title.toLowerCase().includes(search.toLowerCase()) ||
       (s.artist?.username || '').toLowerCase().includes(search.toLowerCase())) &&
-    (!genre  || s.genre === genre)
+    (!genre || s.genre === genre)
   )
 
   async function addSong(song) {
@@ -1124,28 +1231,28 @@ function AddSongsBrowser({ songs, trackIds, playlistId, onClose, onAdded }) {
 
 /* ─── PROFILE ─── */
 function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }) {
-  const fileRef   = useRef()
-  const initials  = (user.username || 'U').slice(0, 2).toUpperCase()
+  const fileRef = useRef()
+  const initials = (user.username || 'U').slice(0, 2).toUpperCase()
   const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
 
   const [avatarPreview, setAvatarPreview] = useState(null)
-  const [avatarSaving, setAvatarSaving]   = useState(false)
-  const [username, setUsername]           = useState(user.username || '')
-  const [bio, setBio]                     = useState(user.bio || '')
-  const [editInfo, setEditInfo]           = useState(false)
-  const [infoSaving, setInfoSaving]       = useState(false)
-  const [infoMsg, setInfoMsg]             = useState(null)
-  const [showPw, setShowPw]               = useState(false)
-  const [pwForm, setPwForm]               = useState({ current: '', next: '', confirm: '' })
-  const [pwSaving, setPwSaving]           = useState(false)
-  const [pwMsg, setPwMsg]                 = useState(null)
+  const [avatarSaving, setAvatarSaving] = useState(false)
+  const [username, setUsername] = useState(user.username || '')
+  const [bio, setBio] = useState(user.bio || '')
+  const [editInfo, setEditInfo] = useState(false)
+  const [infoSaving, setInfoSaving] = useState(false)
+  const [infoMsg, setInfoMsg] = useState(null)
+  const [showPw, setShowPw] = useState(false)
+  const [pwForm, setPwForm] = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving] = useState(false)
+  const [pwMsg, setPwMsg] = useState(null)
 
   useEffect(() => {
     setUsername(user.username || '')
     setBio(user.bio || '')
   }, [user.username, user.bio])
 
-  const likedCount  = JSON.parse(localStorage.getItem('synith_liked') || '[]').length
+  const likedCount = JSON.parse(localStorage.getItem('synith_liked') || '[]').length
   const memberSince = user.createdAt ? new Date(user.createdAt) : null
   const memberMonths = memberSince
     ? Math.max(1, Math.round((Date.now() - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
@@ -1156,10 +1263,10 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
     try {
       const fd = new FormData()
       fd.append('avatar', file)
-      const res  = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
+      const res = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
       const data = await res.json()
       if (res.ok) onProfileUpdate(data.user)
-    } catch {}
+    } catch { }
     finally { setAvatarSaving(false) }
   }
 
@@ -1169,7 +1276,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
       const fd = new FormData()
       fd.append('username', username.trim())
       fd.append('bio', bio.trim())
-      const res  = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
+      const res = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
       const data = await res.json()
       if (res.ok) {
         setInfoMsg({ ok: true, text: 'Profile saved!' })
@@ -1203,7 +1310,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
     }
     setPwSaving(true)
     try {
-      const res  = await fetch(`${BASE}/api/auth/change-password`, {
+      const res = await fetch(`${BASE}/api/auth/change-password`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.next }),
@@ -1224,8 +1331,8 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
   const msgStyle = (ok) => ({
     padding: '10px 14px', borderRadius: 8, fontSize: 13,
     background: ok ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
-    color:      ok ? '#4cca7a'              : '#ff6b6b',
-    border:    `1px solid ${ok ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}`,
+    color: ok ? '#4cca7a' : '#ff6b6b',
+    border: `1px solid ${ok ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}`,
   })
 
   return (
@@ -1289,7 +1396,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           </div>
         </div>
         {infoMsg && <div style={msgStyle(infoMsg.ok)}>{infoMsg.text}</div>}
-        {pwMsg   && <div style={msgStyle(pwMsg.ok)}>{pwMsg.text}</div>}
+        {pwMsg && <div style={msgStyle(pwMsg.ok)}>{pwMsg.text}</div>}
         {editInfo && (
           <div className="profile-edit-grid">
             <div className="form-group">
@@ -1359,10 +1466,10 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           </div>
           <div className="profile-info-rows">
             {[
-              { label: 'Username',     value: user.username },
-              { label: 'Email',        value: user.email },
+              { label: 'Username', value: user.username },
+              { label: 'Email', value: user.email },
               { label: 'Account Type', value: 'Listener' },
-              { label: 'Plan',         value: isPremium ? '👑 Elite' : 'Standard (Free)', gold: isPremium },
+              { label: 'Plan', value: isPremium ? '👑 Elite' : 'Standard (Free)', gold: isPremium },
               { label: 'Member Since', value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (
               <div className="profile-info-row" key={r.label}>
@@ -1373,7 +1480,7 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           </div>
           {!isPremium
             ? <button className="btn btn-premium" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }} onClick={onManageSub}>👑 Upgrade to Elite</button>
-            : <button className="btn btn-ghost"   style={{ marginTop: 16, width: '100%', justifyContent: 'center', fontSize: 12 }} onClick={onManageSub}>Manage Subscription</button>
+            : <button className="btn btn-ghost" style={{ marginTop: 16, width: '100%', justifyContent: 'center', fontSize: 12 }} onClick={onManageSub}>Manage Subscription</button>
           }
         </div>
 
@@ -1402,10 +1509,10 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
           </div>
           <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {[
-              { label: 'Playlists',      icon: '≡', always: true },
-              { label: 'Liked Songs',    icon: '♥', always: true },
-              { label: 'Voice DJ',       icon: '🎙', elite: true },
-              { label: 'Lyrics',         icon: '🎤', elite: true },
+              { label: 'Playlists', icon: '≡', always: true },
+              { label: 'Liked Songs', icon: '♥', always: true },
+              { label: 'Voice DJ', icon: '🎙', elite: true },
+              { label: 'Lyrics', icon: '🎤', elite: true },
               { label: 'Shuffle & Loop', icon: '🔀', elite: true },
             ].map(f => {
               const active = f.always || (f.elite && isPremium)
@@ -1442,10 +1549,10 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
    SUBSCRIPTION VIEW
 ════════════════════════════════════════════════════════ */
 function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
-  const [loading, setLoading]             = useState(false)
+  const [loading, setLoading] = useState(false)
   const [portalLoading, setPortalLoading] = useState(false)
-  const [refreshing, setRefreshing]       = useState(false)
-  const [error, setError]                 = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
 
   async function handleUpgrade() {
     if (isPremium) return
@@ -1475,27 +1582,27 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
   }
 
   const freeFeatures = [
-    { text: 'Stream all approved songs',   ok: true  },
-    { text: 'Like & save songs',           ok: true  },
-    { text: 'Create playlists',            ok: true  },
-    { text: 'Standard audio quality',      ok: true  },
-    { text: '20 songs / day limit',        ok: false },
-    { text: '6 skips / day limit',         ok: false },
+    { text: 'Stream all approved songs', ok: true },
+    { text: 'Like & save songs', ok: true },
+    { text: 'Create playlists', ok: true },
+    { text: 'Standard audio quality', ok: true },
+    { text: '20 songs / day limit', ok: false },
+    { text: '6 skips / day limit', ok: false },
     { text: 'Shuffle only — no on-demand', ok: false },
-    { text: 'No Shuffle & Loop control',   ok: false },
-    { text: 'No Voice DJ',                 ok: false },
+    { text: 'No Shuffle & Loop control', ok: false },
+    { text: 'No Voice DJ', ok: false },
   ]
 
   const eliteFeatures = [
-    { text: 'Everything in Standard',       ok: true },
-    { text: 'Unlimited on-demand plays',    ok: true },
-    { text: 'Unlimited skips',              ok: true },
-    { text: 'Full song navigation',         ok: true },
-    { text: 'Shuffle & Loop control',       ok: true },
-    { text: 'Voice DJ — AI track intros',   ok: true },
-    { text: 'Elite Glow UI & gold theme',   ok: true },
-    { text: 'Early access to releases',     ok: true },
-    { text: 'Priority support',             ok: true },
+    { text: 'Everything in Standard', ok: true },
+    { text: 'Unlimited on-demand plays', ok: true },
+    { text: 'Unlimited skips', ok: true },
+    { text: 'Full song navigation', ok: true },
+    { text: 'Shuffle & Loop control', ok: true },
+    { text: 'Voice DJ — AI track intros', ok: true },
+    { text: 'Elite Glow UI & gold theme', ok: true },
+    { text: 'Early access to releases', ok: true },
+    { text: 'Priority support', ok: true },
   ]
 
   return (
@@ -1591,12 +1698,12 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
         <div className="sub-faq-title">Frequently Asked Questions</div>
         <div className="sub-faq-grid">
           {[
-            { q: 'Can I cancel anytime?',     a: 'Yes. Cancel from Manage Subscription and keep Elite until billing period ends.' },
-            { q: 'What payment methods?',      a: 'All major credit and debit cards via Stripe. No hidden fees.' },
-            { q: 'Is billing automatic?',      a: "Yes, Elite renews monthly. You'll get an email reminder before each charge." },
-            { q: 'What is the Voice DJ?',      a: "Elite members get an AI-spoken intro for each track using your device's speech engine." },
-            { q: 'What is Shuffle & Loop?',    a: 'Elite members can randomize their queue with Shuffle, and replay tracks or full queues with Loop (one or all).' },
-            { q: 'What happens if I cancel?',  a: 'You keep Elite until end of paid period, then revert to Standard (Free).' },
+            { q: 'Can I cancel anytime?', a: 'Yes. Cancel from Manage Subscription and keep Elite until billing period ends.' },
+            { q: 'What payment methods?', a: 'All major credit and debit cards via Stripe. No hidden fees.' },
+            { q: 'Is billing automatic?', a: "Yes, Elite renews monthly. You'll get an email reminder before each charge." },
+            { q: 'What is the Voice DJ?', a: "Elite members get an AI-spoken intro for each track using your device's speech engine." },
+            { q: 'What is Shuffle & Loop?', a: 'Elite members can randomize their queue with Shuffle, and replay tracks or full queues with Loop (one or all).' },
+            { q: 'What happens if I cancel?', a: 'You keep Elite until end of paid period, then revert to Standard (Free).' },
           ].map(item => (
             <div className="sub-faq-item" key={item.q}>
               <div className="sub-faq-q">{item.q}</div>
@@ -1620,24 +1727,24 @@ function FullscreenPlayer({
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-  const [lyrics, setLyrics]     = useState(null)
-  const [lyricsLoading, setLL]  = useState(false)
-  const [lyricsError, setLE]    = useState(false)
+  const [lyrics, setLyrics] = useState(null)
+  const [lyricsLoading, setLL] = useState(false)
+  const [lyricsError, setLE] = useState(false)
   const [activeLine, setActive] = useState(0)
-  const lyricsRef               = useRef(null)
-  const canvasRef               = useRef(null)
-  const animRef                 = useRef(null)
+  const lyricsRef = useRef(null)
+  const canvasRef = useRef(null)
+  const animRef = useRef(null)
 
   useEffect(() => {
     if (!isPremium) return
     setLyrics(null); setLL(true); setLE(false)
     const artist = song.artist?.username || ''
-    const title  = song.title || ''
+    const title = song.title || ''
     fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
       .then(r => r.json())
       .then(d => {
         if (d.lyrics) setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
-        else          setLE(true)
+        else setLE(true)
       })
       .catch(() => setLE(true))
       .finally(() => setLL(false))
@@ -1648,7 +1755,7 @@ function FullscreenPlayer({
     const lrcRe = /\[(\d{2}):(\d{2})\.(\d{2})\](.*)/
     const lines = lyrics.split('\n').map(l => {
       const m = l.match(lrcRe)
-      if (m) return { time: parseInt(m[1])*60 + parseFloat(`${m[2]}.${m[3]}`), text: m[4].trim() }
+      if (m) return { time: parseInt(m[1]) * 60 + parseFloat(`${m[2]}.${m[3]}`), text: m[4].trim() }
       return { time: null, text: l.trim() }
     }).filter(l => l.text)
     return lines
@@ -1678,18 +1785,18 @@ function FullscreenPlayer({
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
-    canvas.width  = canvas.offsetWidth
+    canvas.width = canvas.offsetWidth
     canvas.height = canvas.offsetHeight
-    const notes = ['♪','♫','♩','♬','🎵','🎶']
+    const notes = ['♪', '♫', '♩', '♬', '🎵', '🎶']
     const particles = Array.from({ length: 28 }, () => ({
-      x:     Math.random() * canvas.width,
-      y:     canvas.height + Math.random() * 100,
-      size:  14 + Math.random() * 18,
+      x: Math.random() * canvas.width,
+      y: canvas.height + Math.random() * 100,
+      size: 14 + Math.random() * 18,
       speed: 0.4 + Math.random() * 0.8,
       drift: (Math.random() - 0.5) * 0.6,
       alpha: 0.15 + Math.random() * 0.35,
-      note:  notes[Math.floor(Math.random() * notes.length)],
-      spin:  (Math.random() - 0.5) * 0.03,
+      note: notes[Math.floor(Math.random() * notes.length)],
+      spin: (Math.random() - 0.5) * 0.03,
       angle: Math.random() * Math.PI * 2,
     }))
     function draw() {
@@ -1699,7 +1806,7 @@ function FullscreenPlayer({
         if (p.y < -40) { p.y = canvas.height + 20; p.x = Math.random() * canvas.width }
         ctx.save()
         ctx.globalAlpha = p.alpha
-        ctx.font        = `${p.size}px serif`
+        ctx.font = `${p.size}px serif`
         ctx.translate(p.x, p.y)
         ctx.rotate(p.angle)
         ctx.fillText(p.note, 0, 0)
@@ -1717,7 +1824,7 @@ function FullscreenPlayer({
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
 
-  const lines    = parsedLines()
+  const lines = parsedLines()
   const hasTimed = lines.some(l => l.time !== null)
 
   return (
@@ -1774,7 +1881,7 @@ function FullscreenPlayer({
               </div>
               {lyricsLoading && (
                 <div className="fs-lyrics-loading-state">
-                  {[1,2,3,4,5].map(i => <div key={i} className="fs-lyric-skeleton" style={{ width: `${50+Math.random()*40}%`, animationDelay: `${i*0.1}s` }} />)}
+                  {[1, 2, 3, 4, 5].map(i => <div key={i} className="fs-lyric-skeleton" style={{ width: `${50 + Math.random() * 40}%`, animationDelay: `${i * 0.1}s` }} />)}
                 </div>
               )}
               {lyricsError && !lyricsLoading && (
@@ -1834,13 +1941,13 @@ function PlayerBar({
   isPremium, isShuffled, loopMode, onShuffleToggle, onLoopToggle,
   usage, onLimitHit, onUpgrade
 }) {
-  const audioRef                = useRef(null)
-  const [playing, setPlaying]   = useState(false)
-  const [current, setCurrent]   = useState(0)
+  const audioRef = useRef(null)
+  const [playing, setPlaying] = useState(false)
+  const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
-  const [volume, setVolume]     = useState(0.8)
-  const [muted, setMuted]       = useState(false)
-  const [fullscreen, setFS]     = useState(false)
+  const [volume, setVolume] = useState(0.8)
+  const [muted, setMuted] = useState(false)
+  const [fullscreen, setFS] = useState(false)
 
   // Build effective queue — shuffle for Elite if enabled, forced-shuffle for Standard
   const queue = useMemo(() => {
@@ -1850,8 +1957,8 @@ function PlayerBar({
     }
     if (!isShuffled) return songs
     const currentIdx = songs.findIndex(s => s.id === song.id)
-    const rest       = songs.filter(s => s.id !== song.id)
-    const shuffled   = [...rest].sort(() => Math.random() - 0.5)
+    const rest = songs.filter(s => s.id !== song.id)
+    const shuffled = [...rest].sort(() => Math.random() - 0.5)
     return currentIdx >= 0 ? [songs[currentIdx], ...shuffled] : [song, ...shuffled]
   }, [isShuffled, song.id, songs, isPremium]) // eslint-disable-line
 
@@ -1889,28 +1996,28 @@ function PlayerBar({
   function togglePlay() {
     if (!audioRef.current) return
     if (playing) { audioRef.current.pause(); setPlaying(false) }
-    else         { audioRef.current.play();  setPlaying(true)  }
+    else { audioRef.current.play(); setPlaying(true) }
   }
 
   function handlePrev() {
     if (isPremium) { if (idx > 0) onChangeSong(queue[idx - 1]) }
-    else            { onSkip('prev', idx, queue) }
+    else { onSkip('prev', idx, queue) }
   }
 
   function handleNext() {
     if (isPremium) { if (idx < queue.length - 1) onChangeSong(queue[idx + 1]) }
-    else            { onSkip('next', idx, queue) }
+    else { onSkip('next', idx, queue) }
   }
 
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const skipsOut = !isPremium && usage?.skipsRemaining === 0
 
   // Loop button label/icon cycling: none → all → one → none
-  const loopIcon  = loopMode === 'one' ? '🔂' : '🔁'
+  const loopIcon = loopMode === 'one' ? '🔂' : '🔁'
   const loopTitle =
     loopMode === 'none' ? 'Loop: Off — click to enable'
-    : loopMode === 'all' ? 'Loop: All — click for Loop One'
-    : 'Loop: One — click to disable'
+      : loopMode === 'all' ? 'Loop: All — click for Loop One'
+        : 'Loop: One — click to disable'
 
   // Shared locked-button badge (gold star = Elite feature)
   const eliteBadge = (
