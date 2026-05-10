@@ -1725,7 +1725,7 @@ function FullscreenPlayer({
       <div className="fs-bg" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }} />
       <div className="fs-bg-dim" />
       <div className="fs-modal" onClick={e => e.stopPropagation()}>
-        <button className="fs-close" onClick={onClose} title="Close (Esc)">⌄</button>
+        <button className="fs-close" onClick={onClose} title="Close (Esc)">←</button>
         <div className="fs-left">
           <div className={`fs-cover-wrap ${playing ? 'fs-cover-spinning' : ''}`}>
             <div className="fs-cover">
@@ -1978,12 +1978,17 @@ function PlayerBar({
               color: isPremium
                 ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)')
                 : 'rgba(255,255,255,0.18)',
-              /* active underline dot for Elite */
               borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
               borderRadius: 0,
             }}
           >
-            🔀
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </svg>
             {!isPremium && eliteBadge}
           </button>
 
@@ -2012,10 +2017,23 @@ function PlayerBar({
               borderRadius: 0,
             }}
           >
-            {loopIcon}
+            {loopMode === 'one' ? (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+                <path d="M17 2.1l4 4-4 4" />
+                <path d="M3 12.2v-2a4 4 0 0 1 4-4h12.8M7 21.9l-4-4 4-4" />
+                <path d="M21 11.8v2a4 4 0 0 1-4 4H4.2" />
+                <text x="9" y="16" fill="currentColor" stroke="none" fontSize="10" fontWeight="bold" fontFamily="sans-serif">1</text>
+              </svg>
+            ) : (
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+                <polyline points="17 1 21 5 17 9" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <polyline points="7 23 3 19 7 15" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+            )}
             {!isPremium && eliteBadge}
           </button>
-
           <div className="player-progress">
             <span className="player-time">{fmt(current)}</span>
             <input type="range" min={0} max={100}
