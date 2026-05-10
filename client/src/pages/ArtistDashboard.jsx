@@ -991,6 +991,10 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
   const [editInfo, setEditInfo]           = useState(false)
   const [saving, setSaving]               = useState(false)
   const [msg, setMsg]                     = useState(null)
+  const [pwForm, setPwForm]               = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving]           = useState(false)
+  const [pwMsg, setPwMsg]                 = useState(null)
+  const [showPw, setShowPw]               = useState(false)
 
   useEffect(() => { setUsername(user.username || ''); setBio(user.bio || '') }, [user.username, user.bio])
 
@@ -1016,6 +1020,41 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
   }
 
   function handleSaveInfo(e) { e.preventDefault(); saveProfile(null, username, bio) }
+
+  async function changePassword(e) {
+    e.preventDefault()
+    setPwMsg(null)
+    if (!pwForm.current || !pwForm.next) {
+      setPwMsg({ type: 'error', text: 'Please fill out all password fields.' })
+      return
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      setPwMsg({ type: 'error', text: 'New password and confirmation do not match.' })
+      return
+    }
+
+    setPwSaving(true)
+    try {
+      const res = await fetch(`${BASE}/api/auth/change-password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` },
+        body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.next }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        setPwMsg({ type: 'success', text: data.message || 'Password updated successfully.' })
+        setPwForm({ current: '', next: '', confirm: '' })
+        setShowPw(false)
+        setTimeout(() => setPwMsg(null), 3000)
+      } else {
+        setPwMsg({ type: 'error', text: data.message || 'Failed to update password.' })
+      }
+    } catch {
+      setPwMsg({ type: 'error', text: 'Network error.' })
+    } finally {
+      setPwSaving(false)
+    }
+  }
 
   return (
     <div className="profile-page fade-up">
@@ -1051,34 +1090,123 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
         </div>
       )}
 
-      <div className="profile-grid">
-        <div className="profile-section-card">
-          <div className="profile-section-header">
-            <span className="profile-section-title">Artist Bio</span>
-            {!editInfo
-              ? <button className="btn btn-ghost" style={{ fontSize:12, padding:'5px 12px' }} onClick={() => setEditInfo(true)}>✎ Edit</button>
-              : <div style={{ display:'flex', gap:8 }}>
-                  <button className="btn btn-ghost" style={{ fontSize:12, padding:'5px 12px' }} onClick={() => { setEditInfo(false); setUsername(user.username); setBio(user.bio||'') }}>✕ Cancel</button>
-                  <button className="btn btn-red" style={{ fontSize:12, padding:'5px 14px' }} onClick={handleSaveInfo} disabled={saving}>{saving?'Saving…':'✓ Save'}</button>
-                </div>
-            }
-          </div>
-          {editInfo ? (
-            <div style={{ display:'flex', flexDirection:'column', gap:14 }}>
-              <div className="form-group">
-                <label className="form-label">Display Name</label>
-                <input className="form-input" value={username} onChange={e=>setUsername(e.target.value)} maxLength={50} placeholder="Your artist name" />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Bio</label>
-                <textarea className="form-textarea" placeholder="Describe your musical journey..." value={bio} onChange={e=>setBio(e.target.value)} style={{ minHeight:110 }} maxLength={500} />
-                <span style={{ fontSize:11, color:'var(--text-muted)', textAlign:'right' }}>{bio.length}/500</span>
-              </div>
+      {/* Wide info bar directly under header */}
+      <div className="card fade-up" style={{ margin: '18px 40px 0' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, letterSpacing: 0.5, color: 'var(--text-primary)' }}>
+              {editInfo ? 'Edit Information' : 'Information'}
             </div>
+            <div style={{ marginTop: 4, fontSize: 13, color: 'var(--text-muted)' }}>
+              {editInfo ? 'Update your display name and bio.' : (user.bio || 'No bio yet.')}
+            </div>
+          </div>
+
+          {!editInfo ? (
+            <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px', flexShrink: 0 }}
+              onClick={() => { setEditInfo(true); setShowPw(false); setPwMsg(null) }}>
+              ✎ Edit Information
+            </button>
           ) : (
-            <p className="profile-bio-text">{bio || <span style={{ color:'var(--text-muted)', fontStyle:'italic' }}>No bio yet.</span>}</p>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={() => {
+                  setEditInfo(false)
+                  setUsername(user.username)
+                  setBio(user.bio || '')
+                  setShowPw(false)
+                  setPwMsg(null)
+                  setPwForm({ current: '', next: '', confirm: '' })
+                }}>
+                ✕ Cancel
+              </button>
+              <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={handleSaveInfo} disabled={saving}>
+                {saving ? 'Saving…' : '✓ Save'}
+              </button>
+            </div>
           )}
         </div>
+
+        {editInfo && (
+          <div style={{ marginTop: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
+            <div className="form-group" style={{ gridColumn: 'span 1' }}>
+              <label className="form-label">Display Name</label>
+              <input className="form-input" value={username} onChange={e => setUsername(e.target.value)} maxLength={50} placeholder="Your artist name" />
+            </div>
+            <div className="form-group" style={{ gridColumn: 'span 1' }}>
+              <label className="form-label">Bio</label>
+              <textarea className="form-textarea" placeholder="Describe your musical journey..." value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight: 92 }} maxLength={500} />
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
+            </div>
+
+            <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <button className="btn btn-ghost" type="button" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={() => { setShowPw(s => !s); setPwMsg(null) }}>
+                {showPw ? '✕ Hide Password Fields' : '🔒 Update Password'}
+              </button>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {showPw ? 'Enter your current password to confirm.' : ' '}
+              </div>
+            </div>
+
+            {showPw && (
+              <form onSubmit={changePassword} style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
+                <div className="form-group">
+                  <label className="form-label">Current Password</label>
+                  <input
+                    className="form-input"
+                    type="password"
+                    value={pwForm.current}
+                    onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))}
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">New Password</label>
+                  <input
+                    className="form-input"
+                    type="password"
+                    value={pwForm.next}
+                    onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Confirm New Password</label>
+                  <input
+                    className="form-input"
+                    type="password"
+                    value={pwForm.confirm}
+                    onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))}
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+
+                {pwMsg && (
+                  <div style={{ gridColumn: '1 / -1', padding: '10px 14px', borderRadius: 8, fontSize: 13,
+                    background: pwMsg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+                    color: pwMsg.type === 'success' ? '#4cca7a' : '#ff6b6b',
+                    border: `1px solid ${pwMsg.type === 'success' ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}` }}>
+                    {pwMsg.text}
+                  </div>
+                )}
+
+                <div style={{ gridColumn: '1 / -1', display: 'flex', justifyContent: 'flex-start' }}>
+                  <button className="btn btn-red" type="submit" disabled={pwSaving}>
+                    {pwSaving ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="profile-grid">
         <div className="profile-section-card">
           <div className="profile-section-header"><span className="profile-section-title">Account Details</span></div>
           <div className="profile-info-rows">
@@ -1096,13 +1224,21 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
             ))}
           </div>
         </div>
-        <div className="profile-section-card profile-placeholder-card">
-          <div className="profile-section-header"><span className="profile-section-title">My Releases</span><span className="profile-coming-soon">Coming Soon</span></div>
-          <div className="profile-placeholder-body"><div className="profile-placeholder-icon">🎵</div><div className="profile-placeholder-text">Your published albums and singles will appear here.</div></div>
-        </div>
-        <div className="profile-section-card profile-placeholder-card">
-          <div className="profile-section-header"><span className="profile-section-title">Analytics</span><span className="profile-coming-soon">Coming Soon</span></div>
-          <div className="profile-placeholder-body"><div className="profile-placeholder-icon">📊</div><div className="profile-placeholder-text">Play counts, listener demographics, and more.</div></div>
+        <div className="profile-section-card">
+          <div className="profile-section-header"><span className="profile-section-title">Listening Stats</span></div>
+          <div className="stat-grid" style={{ marginTop: 6 }}>
+            {[
+              { label: 'Liked Songs', value: JSON.parse(localStorage.getItem('synith_liked') || '[]').length, sub: 'saved' },
+              { label: 'Status', value: user.artistStatus || 'incomplete', sub: 'artist' },
+              { label: 'Member Since', value: user.createdAt ? new Date(user.createdAt).getFullYear() : '—', sub: 'joined' },
+            ].map(s => (
+              <div className="stat-card" key={s.label}>
+                <div className="stat-label">{s.label}</div>
+                <div className="stat-value">{s.value}</div>
+                <div className="stat-sub">{s.sub}</div>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 

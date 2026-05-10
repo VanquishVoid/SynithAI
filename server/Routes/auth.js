@@ -166,7 +166,7 @@ router.put(
 
       // Bio — allow empty string to clear it
       if (bio !== undefined) {
-        user.bio = bio.trim().slice(0, 500); // cap at 500 chars
+        user.bio = bio.trim().slice(0, 500);
       }
 
       // Avatar — if a new file was uploaded, delete the old one
@@ -183,19 +183,22 @@ router.put(
       return res.json({
         message: "Profile updated.",
         user: {
-          id:           user.id,
-          username:     user.username,
-          email:        user.email,
-          role:         user.role,
-          artistStatus: user.artistStatus,
-          avatarPath:   user.avatarPath || null,
-          bio:          user.bio        || null,
-          createdAt:    user.createdAt,
-          subscriptionStatus: user.subscriptionStatus,
+          id:                 user.id,
+          username:           user.username,
+          email:              user.email,
+          role:               user.role,
+          artistStatus:       user.artistStatus,
+          avatarPath:         user.avatarPath         || null,
+          bio:                user.bio                || null,
+          createdAt:          user.createdAt,
+          subscriptionStatus: user.subscriptionStatus || null,
         },
       });
     } catch (err) {
-      console.error("Profile update error:", err.message);
+      console.error("─── PROFILE UPDATE ERROR ───");
+      console.error("Name:   ", err.name);
+      console.error("Message:", err.message);
+      console.error("────────────────────────────");
       // Clean up uploaded file if DB save failed
       if (req.file) {
         const p = path.join(avatarsDir, req.file.filename);
@@ -205,5 +208,50 @@ router.put(
     }
   }
 );
+
+// ─── CHANGE PASSWORD ──────────────────────────────────────────
+// PUT /api/auth/change-password
+// Body: { currentPassword, newPassword }
+router.put("/change-password", verifyToken, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+
+  // ── Input validation
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ message: "Current password and new password are required." });
+  }
+
+  if (typeof newPassword !== "string" || newPassword.trim().length < 6) {
+    return res.status(400).json({ message: "New password must be at least 6 characters." });
+  }
+
+  if (currentPassword === newPassword) {
+    return res.status(400).json({ message: "New password must be different from your current password." });
+  }
+
+  try {
+    const user = await User.findByPk(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+
+    // ── Verify current password
+    const match = await bcrypt.compare(currentPassword, user.password);
+    if (!match) {
+      return res.status(401).json({ message: "Current password is incorrect." });
+    }
+
+    // ── Hash and save new password
+    user.password = await bcrypt.hash(newPassword.trim(), 12);
+    await user.save();
+
+    return res.json({ message: "Password updated successfully." });
+  } catch (err) {
+    console.error("─── CHANGE PASSWORD ERROR ───");
+    console.error("Name:   ", err.name);
+    console.error("Message:", err.message);
+    console.error("─────────────────────────────");
+    return res.status(500).json({ message: "Server error. Please try again.", detail: err.message });
+  }
+});
 
 module.exports = router;

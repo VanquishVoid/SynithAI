@@ -1,4 +1,5 @@
 require("dotenv").config();
+console.log("GENIUS TOKEN:", process.env.GENIUS_ACCESS_TOKEN ? "✅ loaded" : "❌ missing");
 const express = require("express");
 const cors    = require("cors");
 const path    = require("path");
@@ -10,8 +11,6 @@ const adminRoutes    = require("./Routes/admin");
 const artistRoutes   = require("./Routes/artist");
 const songRoutes     = require("./Routes/songs");
 const stripeRoutes   = require("./Routes/stripe");
-
-// Placeholders for routes you haven't built yet (prevents crashing)
 const albumRoutes    = require("./Routes/albums");
 const playlistRoutes = require("./Routes/playlist");
 

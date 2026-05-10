@@ -21,12 +21,19 @@ const FREE_SKIP_LIMIT  = 6
    Speaks an intro line when a new song starts
 ════════════════════════════════════════════════════════ */
 function useVoiceDJ(isPremium) {
-  const [toast, setToast]     = useState({ visible: false, message: '' })
-  const cancelRef             = useRef(null)
+  const [toast, setToast] = useState({ visible: false, message: '' })
+
+  // Pre-load voices as soon as the hook mounts
+  useEffect(() => {
+    if (!window.speechSynthesis) return
+    window.speechSynthesis.getVoices()           // first call triggers async load
+    window.speechSynthesis.onvoiceschanged = () => {
+      window.speechSynthesis.getVoices()         // now they're cached by the browser
+    }
+  }, [])
 
   const speak = useCallback((song) => {
-    if (!isPremium) return
-    if (!window.speechSynthesis) return
+    if (!isPremium || !window.speechSynthesis) return
 
     window.speechSynthesis.cancel()
 
@@ -41,25 +48,23 @@ function useVoiceDJ(isPremium) {
 
     setToast({ visible: true, message: line })
 
-    const utter      = new SpeechSynthesisUtterance(line)
-    utter.rate       = 0.92
-    utter.pitch      = 1.05
-    utter.volume     = 0.85
+    const utter     = new SpeechSynthesisUtterance(line)
+    utter.rate      = 0.92
+    utter.pitch     = 1.05
+    utter.volume    = 0.85
 
-    // Try to pick a natural-sounding voice
-    const voices     = window.speechSynthesis.getVoices()
-    const preferred  = voices.find(v => /samantha|daniel|karen|moira|alex/i.test(v.name))
+    // Voices are now pre-loaded from mount
+    const voices    = window.speechSynthesis.getVoices()
+    const preferred = voices.find(v => /samantha|daniel|karen|moira|alex/i.test(v.name))
     if (preferred) utter.voice = preferred
 
     utter.onend = () => {
       setTimeout(() => setToast(t => ({ ...t, visible: false })), 800)
     }
 
-    cancelRef.current = () => window.speechSynthesis.cancel()
     window.speechSynthesis.speak(utter)
   }, [isPremium])
 
-  // Clean up on unmount
   useEffect(() => () => window.speechSynthesis?.cancel(), [])
 
   return { speak, toast }
@@ -317,32 +322,26 @@ export default function UserDashboard() {
         method: 'POST', headers: authHdr()
       })
       const data = await res.json()
-
+  
       if (res.status === 403 && data.code === 'DAILY_LIMIT') {
         setLimitModal('DAILY_LIMIT')
         return
       }
-
-      if (!isPremium && data.dailyPlays !== undefined) {
-        setUsage(prev => prev ? {
-          ...prev,
-          dailyPlays:     data.dailyPlays,
-          playsRemaining: Math.max(0, FREE_DAILY_LIMIT - data.dailyPlays),
-        } : prev)
-      }
+  
+      // ✅ Always re-fetch usage from server — prevents double-decrement
+      if (!isPremium) loadUsage()
+  
     } catch {}
-
+  
     let resolvedQueue = queue || songs
     if (!isPremium && shuffleMode) {
-      const others  = resolvedQueue.filter(s => s.id !== song.id)
+      const others   = resolvedQueue.filter(s => s.id !== song.id)
       const shuffled = [...others].sort(() => Math.random() - 0.5)
       resolvedQueue  = [song, ...shuffled]
     }
-
+  
     setCurrentSong(song)
     setCurrentQueue(resolvedQueue)
-
-    // Voice DJ intro for premium users
     speak(song)
   }
 
@@ -558,6 +557,7 @@ export default function UserDashboard() {
           shuffleMode={shuffleMode}
           usage={usage}
           onLimitHit={setLimitModal}
+          onUpgrade={() => setView('subscription')}
         />
       )}
     </div>
@@ -685,7 +685,7 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
         <div>
           <div className="welcome-title">
             {isPremium
-              ? <>Welcome back, <span className="gold">Andrei</span>!</>
+              ? <>Welcome back, <span className="gold">Elite</span> member.</>
               : <>What do you want to <span className="red">listen</span> today?</>
             }
           </div>
@@ -1093,51 +1093,149 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
   const fileRef   = useRef()
   const initials  = (user.username || 'U').slice(0, 2).toUpperCase()
   const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+
+  // ── Avatar
   const [avatarPreview, setAvatarPreview] = useState(null)
-  const [username, setUsername]           = useState(user.username || '')
-  const [bio, setBio]                     = useState(user.bio || '')
-  const [editInfo, setEditInfo]           = useState(false)
-  const [saving, setSaving]               = useState(false)
-  const [msg, setMsg]                     = useState(null)
+  const [avatarSaving, setAvatarSaving]   = useState(false)
 
-  useEffect(() => { setUsername(user.username || ''); setBio(user.bio || '') }, [user.username, user.bio])
+  // ── Profile info edit
+  const [username, setUsername] = useState(user.username || '')
+  const [bio, setBio]           = useState(user.bio || '')
+  const [editInfo, setEditInfo] = useState(false)
+  const [infoSaving, setInfoSaving] = useState(false)
+  const [infoMsg, setInfoMsg]       = useState(null)
 
-  async function saveProfile(newAvatarFile, newUsername, newBio) {
-    setSaving(true); setMsg(null)
+  // ── Password change (inside the same edit panel)
+  const [showPw, setShowPw]   = useState(false)
+  const [pwForm, setPwForm]   = useState({ current: '', next: '', confirm: '' })
+  const [pwSaving, setPwSaving] = useState(false)
+  const [pwMsg, setPwMsg]       = useState(null)
+
+  // Sync fields if parent re-renders
+  useEffect(() => {
+    setUsername(user.username || '')
+    setBio(user.bio || '')
+  }, [user.username, user.bio])
+
+  // ── Liked songs count (read from localStorage like the rest of the app)
+  const likedCount = JSON.parse(localStorage.getItem('synith_liked') || '[]').length
+
+  // ── Member duration helper
+  const memberSince = user.createdAt ? new Date(user.createdAt) : null
+  const memberMonths = memberSince
+    ? Math.max(1, Math.round((Date.now() - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
+    : 0
+
+  // ─────────────────────────────────────────
+  async function uploadAvatar(file) {
+    setAvatarSaving(true)
     try {
       const fd = new FormData()
-      if (newAvatarFile) fd.append('avatar', newAvatarFile)
-      if (newUsername !== null) fd.append('username', newUsername ?? username)
-      if (newBio !== null)      fd.append('bio', newBio ?? bio)
+      fd.append('avatar', file)
+      const res  = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
+      const data = await res.json()
+      if (res.ok) onProfileUpdate(data.user)
+    } catch {}
+    finally { setAvatarSaving(false) }
+  }
+
+  async function saveInfo() {
+    setInfoSaving(true); setInfoMsg(null)
+    try {
+      const fd = new FormData()
+      fd.append('username', username.trim())
+      fd.append('bio', bio.trim())
       const res  = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
       const data = await res.json()
       if (res.ok) {
-        setMsg({ type: 'success', text: 'Profile saved!' })
-        onProfileUpdate(data.user); setEditInfo(false)
-        setTimeout(() => setMsg(null), 3000)
-      } else { setMsg({ type: 'error', text: data.message || 'Save failed.' }) }
-    } catch { setMsg({ type: 'error', text: 'Network error.' }) }
-    finally { setSaving(false) }
+        setInfoMsg({ ok: true, text: 'Profile saved!' })
+        onProfileUpdate(data.user)
+        setEditInfo(false)
+        setTimeout(() => setInfoMsg(null), 3000)
+      } else {
+        setInfoMsg({ ok: false, text: data.message || 'Save failed.' })
+      }
+    } catch { setInfoMsg({ ok: false, text: 'Network error.' }) }
+    finally { setInfoSaving(false) }
   }
+
+  function cancelEdit() {
+    setEditInfo(false)
+    setShowPw(false)
+    setUsername(user.username || '')
+    setBio(user.bio || '')
+    setPwForm({ current: '', next: '', confirm: '' })
+    setPwMsg(null)
+    setInfoMsg(null)
+  }
+
+  async function changePassword(e) {
+    e.preventDefault()
+    setPwMsg(null)
+    if (!pwForm.current || !pwForm.next || !pwForm.confirm) {
+      setPwMsg({ ok: false, text: 'All password fields are required.' }); return
+    }
+    if (pwForm.next.length < 6) {
+      setPwMsg({ ok: false, text: 'New password must be at least 6 characters.' }); return
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      setPwMsg({ ok: false, text: 'New password and confirmation do not match.' }); return
+    }
+    setPwSaving(true)
+    try {
+      const res  = await fetch(`${BASE}/api/auth/change-password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...authHdr() },
+        body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.next }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok) {
+        setPwMsg({ ok: true, text: data.message || 'Password updated successfully.' })
+        setPwForm({ current: '', next: '', confirm: '' })
+        setShowPw(false)
+        setTimeout(() => setPwMsg(null), 3500)
+      } else {
+        setPwMsg({ ok: false, text: data.message || 'Failed to update password.' })
+      }
+    } catch { setPwMsg({ ok: false, text: 'Network error.' }) }
+    finally { setPwSaving(false) }
+  }
+
+  // ─────────────────────────────────────────
+  const msgStyle = (ok) => ({
+    padding: '10px 14px', borderRadius: 8, fontSize: 13,
+    background: ok ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
+    color:      ok ? '#4cca7a'              : '#ff6b6b',
+    border:    `1px solid ${ok ? 'rgba(80,200,120,0.25)' : 'rgba(231,76,60,0.25)'}`,
+  })
 
   return (
     <div className="profile-page fade-up">
+
+      {/* ── HERO ── */}
       <div className="profile-hero">
-        <div className="profile-hero-bg" style={isPremium ? { background: 'linear-gradient(135deg, rgba(184,134,11,0.3) 0%, rgba(212,160,23,0.15) 50%, transparent 100%)' } : undefined} />
+        <div className="profile-hero-bg"
+          style={isPremium ? { background: 'linear-gradient(135deg,rgba(184,134,11,0.3) 0%,rgba(212,160,23,0.15) 50%,transparent 100%)' } : undefined} />
+
         <div className="profile-avatar-wrap">
           <div className="profile-avatar"
             style={isPremium ? { borderColor: 'rgba(255,204,68,0.5)', background: 'linear-gradient(135deg,#b8860b,#ffcc44)' } : undefined}
             onClick={() => fileRef.current.click()}>
             {(avatarPreview || avatarUrl)
               ? <img src={avatarPreview || avatarUrl} alt="avatar" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
-              : <span className="profile-avatar-initials">{initials}</span>
-            }
-            <div className="profile-avatar-overlay">📷</div>
+              : <span className="profile-avatar-initials">{initials}</span>}
+            <div className="profile-avatar-overlay">{avatarSaving ? '⏳' : '📷'}</div>
           </div>
           <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }}
-            onChange={e => { const f = e.target.files[0]; if (f) { setAvatarPreview(URL.createObjectURL(f)); saveProfile(f, null, null) } }} />
-          <div className="profile-avatar-hint">{saving ? 'Saving...' : 'Click to change photo'}</div>
+            onChange={e => {
+              const f = e.target.files[0]
+              if (!f) return
+              setAvatarPreview(URL.createObjectURL(f))
+              uploadAvatar(f)
+            }} />
+          <div className="profile-avatar-hint">{avatarSaving ? 'Uploading…' : 'Click to change photo'}</div>
         </div>
+
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1145,82 +1243,215 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
             {isPremium && <span className="badge badge-elite">👑 Elite</span>}
           </div>
           <p className="profile-email">{user.email}</p>
-          <p className="profile-since">Member since {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : '—'}</p>
+          <p className="profile-since">
+            Member since {memberSince ? memberSince.toLocaleDateString('en-US', { year: 'numeric', month: 'long' }) : '—'}
+          </p>
         </div>
       </div>
 
-      {msg && <div style={{ margin: '0 40px', padding: '12px 18px', borderRadius: 10, fontSize: 13,
-        background: msg.type === 'success' ? 'rgba(80,200,120,0.1)' : 'rgba(231,76,60,0.1)',
-        color: msg.type === 'success' ? '#4cca7a' : '#ff6b6b',
-        border: `1px solid ${msg.type === 'success' ? 'rgba(80,200,120,0.3)' : 'rgba(231,76,60,0.3)'}` }}>{msg.text}</div>}
+      {/* ── WIDE INFO + EDIT BAR ── */}
+      <div className="profile-info-bar fade-up">
 
-      <div className="profile-grid">
-        <div className="profile-section-card">
-          <div className="profile-section-header">
-            <span className="profile-section-title">About Me</span>
-            {!editInfo
-              ? <button className="btn btn-ghost" style={{ fontSize: 12, padding: '5px 12px' }} onClick={() => setEditInfo(true)}>✎ Edit</button>
-              : <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn btn-ghost" style={{ fontSize: 12, padding: '5px 12px' }}
-                    onClick={() => { setEditInfo(false); setUsername(user.username); setBio(user.bio || '') }}>✕ Cancel</button>
-                  <button className="btn btn-red" style={{ fontSize: 12, padding: '5px 14px' }}
-                    onClick={() => saveProfile(null, username, bio)} disabled={saving}>
-                    {saving ? 'Saving…' : '✓ Save'}
-                  </button>
-                </div>
-            }
+        {/* Top row: bio display + action buttons */}
+        <div className="profile-info-bar-top">
+          <div className="profile-info-bar-bio">
+            {!editInfo && (
+              <p className="profile-bio-text" style={{ margin: 0 }}>
+                {user.bio || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No bio yet — click Edit to add one.</span>}
+              </p>
+            )}
           </div>
-          {editInfo ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="form-group">
-                <label className="form-label">Display Name</label>
-                <input className="form-input" value={username} onChange={e => setUsername(e.target.value)} maxLength={50} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Bio</label>
-                <textarea className="form-textarea" value={bio} onChange={e => setBio(e.target.value)} style={{ minHeight: 100 }} maxLength={500} />
-                <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
-              </div>
-            </div>
-          ) : (
-            <p className="profile-bio-text">{bio || <span style={{ color: 'var(--text-muted)', fontStyle: 'italic' }}>No bio yet.</span>}</p>
-          )}
+          <div className="profile-info-bar-actions">
+            {!editInfo ? (
+              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 16px' }}
+                onClick={() => setEditInfo(true)}>
+                ✎ Edit Information
+              </button>
+            ) : (
+              <>
+                <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }} onClick={cancelEdit}>
+                  ✕ Cancel
+                </button>
+                <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 16px' }}
+                  onClick={saveInfo} disabled={infoSaving}>
+                  {infoSaving ? 'Saving…' : '✓ Save Changes'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
+        {/* Inline messages */}
+        {infoMsg && <div style={msgStyle(infoMsg.ok)}>{infoMsg.text}</div>}
+        {pwMsg   && <div style={msgStyle(pwMsg.ok)}>{pwMsg.text}</div>}
+
+        {/* Edit fields — only shown when editing */}
+        {editInfo && (
+          <div className="profile-edit-grid">
+            {/* Display name */}
+            <div className="form-group">
+              <label className="form-label">Display Name</label>
+              <input className="form-input" value={username}
+                onChange={e => setUsername(e.target.value)} maxLength={50}
+                placeholder="Your public name" />
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{username.length}/50</span>
+            </div>
+
+            {/* Bio */}
+            <div className="form-group" style={{ gridColumn: 'span 2' }}>
+              <label className="form-label">Bio</label>
+              <textarea className="form-textarea" value={bio}
+                onChange={e => setBio(e.target.value)} maxLength={500}
+                placeholder="Tell the world a little about yourself…"
+                style={{ minHeight: 80, resize: 'vertical' }} />
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right' }}>{bio.length}/500</span>
+            </div>
+
+            {/* Password toggle */}
+            <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-subtle)', paddingTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Password</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
+                  {showPw ? 'Fill in the fields below to update your password.' : 'Click to change your account password.'}
+                </div>
+              </div>
+              <button className="btn btn-ghost" style={{ fontSize: 12, padding: '7px 14px' }}
+                onClick={() => { setShowPw(s => !s); setPwMsg(null) }}>
+                {showPw ? '✕ Hide' : '🔒 Update Password'}
+              </button>
+            </div>
+
+            {/* Password fields */}
+            {showPw && (
+              <>
+                <div className="form-group">
+                  <label className="form-label">Current Password</label>
+                  <input className="form-input" type="password" autoComplete="current-password"
+                    value={pwForm.current}
+                    onChange={e => setPwForm(p => ({ ...p, current: e.target.value }))}
+                    placeholder="••••••••" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">New Password</label>
+                  <input className="form-input" type="password" autoComplete="new-password"
+                    value={pwForm.next}
+                    onChange={e => setPwForm(p => ({ ...p, next: e.target.value }))}
+                    placeholder="Min. 6 characters" />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">Confirm New Password</label>
+                  <input className="form-input" type="password" autoComplete="new-password"
+                    value={pwForm.confirm}
+                    onChange={e => setPwForm(p => ({ ...p, confirm: e.target.value }))}
+                    placeholder="Repeat new password" />
+                </div>
+                <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button className="btn btn-red" style={{ fontSize: 12, padding: '8px 18px' }}
+                    onClick={changePassword} disabled={pwSaving}>
+                    {pwSaving ? 'Updating…' : '🔒 Update Password'}
+                  </button>
+                  {/* Strength hint */}
+                  {pwForm.next.length > 0 && (
+                    <span style={{ fontSize: 11, color: pwForm.next.length < 6 ? '#ff6b6b' : pwForm.next.length < 10 ? '#ffaa44' : '#4cca7a' }}>
+                      {pwForm.next.length < 6 ? 'Too short' : pwForm.next.length < 10 ? 'Fair' : 'Strong'}
+                    </span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* ── MAIN GRID ── */}
+      <div className="profile-grid">
+
+        {/* Account Details */}
         <div className="profile-section-card">
-          <div className="profile-section-header"><span className="profile-section-title">Account Details</span></div>
+          <div className="profile-section-header">
+            <span className="profile-section-title">Account Details</span>
+          </div>
           <div className="profile-info-rows">
             {[
               { label: 'Username',     value: user.username },
               { label: 'Email',        value: user.email },
               { label: 'Account Type', value: 'Listener' },
-              { label: 'Plan',         value: isPremium ? '👑 Elite' : 'Standard (Free)' },
-              { label: 'Member Since', value: user.createdAt ? new Date(user.createdAt).toLocaleDateString() : '—' },
+              { label: 'Plan',         value: isPremium ? '👑 Elite' : 'Standard (Free)', gold: isPremium },
+              { label: 'Member Since', value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (
               <div className="profile-info-row" key={r.label}>
                 <span className="profile-info-label">{r.label}</span>
-                <span className="profile-info-value" style={r.label === 'Plan' && isPremium ? { color: '#ffcc44' } : undefined}>{r.value}</span>
+                <span className="profile-info-value" style={r.gold ? { color: '#ffcc44' } : undefined}>{r.value}</span>
               </div>
             ))}
           </div>
           {!isPremium
             ? <button className="btn btn-premium" style={{ marginTop: 16, width: '100%', justifyContent: 'center' }} onClick={onManageSub}>👑 Upgrade to Elite</button>
-            : <button className="btn btn-ghost" style={{ marginTop: 16, width: '100%', justifyContent: 'center', fontSize: 12 }} onClick={onManageSub}>Manage Subscription</button>
+            : <button className="btn btn-ghost"   style={{ marginTop: 16, width: '100%', justifyContent: 'center', fontSize: 12 }} onClick={onManageSub}>Manage Subscription</button>
           }
         </div>
 
-        <div className="profile-section-card profile-placeholder-card">
-          <div className="profile-section-header"><span className="profile-section-title">Favourite Albums</span><span className="profile-coming-soon">Coming Soon</span></div>
-          <div className="profile-placeholder-body"><div className="profile-placeholder-icon">💿</div><div className="profile-placeholder-text">Save albums you love here.</div></div>
+        {/* Listening Stats — real data, no "Coming Soon" */}
+        <div className="profile-section-card">
+          <div className="profile-section-header">
+            <span className="profile-section-title">Listening Stats</span>
+          </div>
+          <div className="stat-grid" style={{ marginTop: 4 }}>
+            <div className="stat-card">
+              <div className="stat-label">Liked Songs</div>
+              <div className="stat-value">{likedCount}</div>
+              <div className="stat-sub">in your library</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Plan</div>
+              <div className="stat-value" style={isPremium ? { background: 'linear-gradient(135deg,#d4a017,#ffcc44)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text' } : undefined}>
+                {isPremium ? 'Elite' : 'Free'}
+              </div>
+              <div className="stat-sub">{isPremium ? '👑 unlimited' : 'standard tier'}</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Months Active</div>
+              <div className="stat-value">{memberMonths}</div>
+              <div className="stat-sub">since you joined</div>
+            </div>
+          </div>
+
+          {/* Mini feature badges */}
+          <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {[
+              { label: 'Playlists',     icon: '≡', always: true  },
+              { label: 'Liked Songs',   icon: '♥', always: true  },
+              { label: 'Voice DJ',      icon: '🎙', elite: true  },
+              { label: 'Lyrics',        icon: '🎤', elite: true  },
+              { label: 'Shuffle & Loop',icon: '🔀', elite: true  },
+            ].map(f => {
+              const active = f.always || (f.elite && isPremium)
+              return (
+                <span key={f.label} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                  padding: '4px 10px', borderRadius: 50,
+                  fontSize: 11, fontWeight: 600,
+                  background: active ? (f.elite ? 'rgba(255,204,68,0.1)' : 'rgba(231,76,60,0.1)') : 'rgba(255,255,255,0.03)',
+                  border: `1px solid ${active ? (f.elite ? 'rgba(255,204,68,0.3)' : 'rgba(231,76,60,0.25)') : 'rgba(255,255,255,0.06)'}`,
+                  color: active ? (f.elite ? '#ffcc44' : '#ff6b6b') : 'rgba(255,255,255,0.2)',
+                  textDecoration: active ? 'none' : 'line-through',
+                  opacity: active ? 1 : 0.5,
+                }}>
+                  {f.icon} {f.label}
+                </span>
+              )
+            })}
+          </div>
         </div>
-        <div className="profile-section-card profile-placeholder-card">
-          <div className="profile-section-header"><span className="profile-section-title">Listening Stats</span><span className="profile-coming-soon">Coming Soon</span></div>
-          <div className="profile-placeholder-body"><div className="profile-placeholder-icon">📊</div><div className="profile-placeholder-text">Your top songs, genres, and artists.</div></div>
-        </div>
+
       </div>
 
-      <div style={{ padding: '0 32px 48px' }}>
-        <button className="btn btn-reject" onClick={onLogout} style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>← Log Out</button>
+      {/* ── LOG OUT ── */}
+      <div style={{ padding: '0 40px 48px' }}>
+        <button className="btn btn-reject" onClick={onLogout}
+          style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
+          ← Log Out
+        </button>
       </div>
     </div>
   )
@@ -1404,15 +1635,270 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
 }
 
 /* ════════════════════════════════════════════════════════
+   FULLSCREEN NOW PLAYING
+════════════════════════════════════════════════════════ */
+function FullscreenPlayer({
+  song, playing, current, duration, onTogglePlay, onSeek,
+  onPrev, onNext, onClose, liked, onLike, isPremium,
+  onUpgrade, idx, total, skipsOut
+}) {
+  const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
+  const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+
+  /* ── Lyrics state (Elite only) ── */
+  const [lyrics, setLyrics]       = useState(null)
+  const [lyricsLoading, setLL]    = useState(false)
+  const [lyricsError, setLE]      = useState(false)
+  const [activeLine, setActive]   = useState(0)
+  const lyricsRef                 = useRef(null)
+
+  /* ── Standard tier: floating particles ── */
+  const canvasRef = useRef(null)
+  const animRef   = useRef(null)
+
+  /* fetch lyrics for Elite */
+  useEffect(() => {
+    if (!isPremium) return
+    setLyrics(null); setLL(true); setLE(false)
+    const artist = song.artist?.username || ''
+    const title  = song.title || ''
+    // Call lyrics.ovh directly from browser — no server needed
+  fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
+  .then(r => r.json())
+  .then(d => {
+    if (d.lyrics) setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
+    else          setLE(true)
+  })
+  .catch(() => setLE(true))
+  .finally(() => setLL(false))
+}, [song.id, isPremium])
+
+  /* parse lyrics into timed lines if timestamps exist, else plain lines */
+  const parsedLines = useCallback(() => {
+    if (!lyrics) return []
+    // LRC format: [mm:ss.xx] text
+    const lrcRe = /\[(\d{2}):(\d{2})\.(\d{2})\](.*)/
+    const lines = lyrics.split('\n').map(l => {
+      const m = l.match(lrcRe)
+      if (m) return { time: parseInt(m[1])*60 + parseFloat(`${m[2]}.${m[3]}`), text: m[4].trim() }
+      return { time: null, text: l.trim() }
+    }).filter(l => l.text)
+    return lines
+  }, [lyrics])
+
+  /* auto-scroll active lyric line */
+  useEffect(() => {
+    if (!isPremium || !lyrics) return
+    const lines = parsedLines()
+    const timed = lines.filter(l => l.time !== null)
+    if (timed.length === 0) return
+    let idx = 0
+    for (let i = 0; i < timed.length; i++) {
+      if (current >= timed[i].time) idx = i
+    }
+    setActive(idx)
+  }, [current, isPremium, lyrics, parsedLines])
+
+  useEffect(() => {
+    if (lyricsRef.current) {
+      const el = lyricsRef.current.querySelector('.lyric-line-active')
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [activeLine])
+
+  /* Standard: animated music note particles canvas */
+  useEffect(() => {
+    if (isPremium) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const ctx = canvas.getContext('2d')
+    canvas.width  = canvas.offsetWidth
+    canvas.height = canvas.offsetHeight
+
+    const notes = ['♪','♫','♩','♬','🎵','🎶']
+    const particles = Array.from({ length: 28 }, () => ({
+      x:     Math.random() * canvas.width,
+      y:     canvas.height + Math.random() * 100,
+      size:  14 + Math.random() * 18,
+      speed: 0.4 + Math.random() * 0.8,
+      drift: (Math.random() - 0.5) * 0.6,
+      alpha: 0.15 + Math.random() * 0.35,
+      note:  notes[Math.floor(Math.random() * notes.length)],
+      spin:  (Math.random() - 0.5) * 0.03,
+      angle: Math.random() * Math.PI * 2,
+    }))
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      particles.forEach(p => {
+        p.y     -= p.speed
+        p.x     += p.drift
+        p.angle += p.spin
+        if (p.y < -40) {
+          p.y = canvas.height + 20
+          p.x = Math.random() * canvas.width
+        }
+        ctx.save()
+        ctx.globalAlpha = p.alpha
+        ctx.font        = `${p.size}px serif`
+        ctx.translate(p.x, p.y)
+        ctx.rotate(p.angle)
+        ctx.fillText(p.note, 0, 0)
+        ctx.restore()
+      })
+      animRef.current = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(animRef.current)
+  }, [isPremium, song.id])
+
+  /* close on Escape */
+  useEffect(() => {
+    const h = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [onClose])
+
+  const lines = parsedLines()
+  const hasTimed = lines.some(l => l.time !== null)
+
+  return (
+    <div className="fs-overlay" onClick={onClose}>
+      {/* blurred bg */}
+      <div className="fs-bg" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }} />
+      <div className="fs-bg-dim" />
+
+      <div className="fs-modal" onClick={e => e.stopPropagation()}>
+
+        {/* close */}
+        <button className="fs-close" onClick={onClose} title="Close (Esc)">⌄</button>
+
+        {/* LEFT — cover + controls */}
+        <div className="fs-left">
+          <div className={`fs-cover-wrap ${playing ? 'fs-cover-spinning' : ''}`}>
+            <div className="fs-cover">
+              {coverUrl
+                ? <img src={coverUrl} alt={song.title} />
+                : <div className="fs-cover-fallback">♪</div>
+              }
+            </div>
+            {/* vinyl ring */}
+            <div className="fs-vinyl-ring" />
+          </div>
+
+          <div className="fs-song-info">
+            <div className="fs-song-title">{song.title}</div>
+            <div className="fs-song-artist">{song.artist?.username || '—'}</div>
+            {song.genre && <div className="fs-song-genre">{song.genre}</div>}
+          </div>
+
+          <div className="fs-like-row">
+            <button className={`fs-like-btn ${liked ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
+              {liked ? '♥' : '♡'}
+            </button>
+            {isPremium && <span className="fs-elite-tag">👑 Elite</span>}
+          </div>
+
+          {/* progress */}
+          <div className="fs-progress-wrap">
+            <input type="range" min={0} max={100}
+              value={duration ? (current / duration) * 100 : 0}
+              onChange={e => onSeek(e.target.value)}
+              className="fs-slider" />
+            <div className="fs-times">
+              <span>{fmt(current)}</span>
+              <span>{fmt(duration)}</span>
+            </div>
+          </div>
+
+          {/* playback buttons */}
+          <div className="fs-controls">
+            <button className="fs-btn" onClick={onPrev} disabled={idx === 0 || skipsOut} title="Previous">⏮</button>
+            <button className="fs-btn fs-play" onClick={onTogglePlay}>{playing ? '⏸' : '▶'}</button>
+            <button className="fs-btn" onClick={onNext} disabled={idx === total - 1 || skipsOut} title="Next">⏭</button>
+          </div>
+          <div className="fs-track-count">{idx + 1} / {total}</div>
+        </div>
+
+        {/* RIGHT — lyrics (Elite) OR locked panel (Standard) */}
+        <div className="fs-right">
+          {isPremium ? (
+            /* ── ELITE: Lyrics panel ── */
+            <div className="fs-lyrics-panel">
+              <div className="fs-lyrics-header">
+                <span className="fs-lyrics-title">🎤 Lyrics</span>
+                {lyricsLoading && <span className="fs-lyrics-loading">Loading…</span>}
+              </div>
+
+              {lyricsLoading && (
+                <div className="fs-lyrics-loading-state">
+                  {[1,2,3,4,5].map(i => <div key={i} className="fs-lyric-skeleton" style={{ width: `${50+Math.random()*40}%`, animationDelay: `${i*0.1}s` }} />)}
+                </div>
+              )}
+
+              {lyricsError && !lyricsLoading && (
+                <div className="fs-lyrics-unavail">
+                  <div style={{ fontSize: 32, opacity: 0.3 }}>🎤</div>
+                  <div>Lyrics not available for this track.</div>
+                  <div style={{ fontSize: 12, opacity: 0.5, marginTop: 4 }}>Try searching on Genius or AZLyrics.</div>
+                </div>
+              )}
+
+              {lyrics && !lyricsLoading && (
+                <div className="fs-lyrics-scroll" ref={lyricsRef}>
+                  {lines.map((line, i) => {
+                    const isActive = hasTimed ? i === activeLine : false
+                    return (
+                      <div key={i}
+                        className={`fs-lyric-line ${isActive ? 'lyric-line-active' : ''} ${!line.text ? 'lyric-line-gap' : ''}`}>
+                        {line.text || '\u00A0'}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ── STANDARD: Locked panel with particles + upsell ── */
+            <div className="fs-locked-panel">
+              <canvas ref={canvasRef} className="fs-particles-canvas" />
+              <div className="fs-locked-content">
+                <div className="fs-locked-blur-preview">
+                  {['Every word you want to know', 'Is right here waiting', 'Sing along to every song', 'Never miss a lyric again', 'Your music, fully unlocked'].map((l, i) => (
+                    <div key={i} className="fs-locked-line" style={{ animationDelay: `${i * 0.15}s` }}>{l}</div>
+                  ))}
+                </div>
+                <div className="fs-locked-overlay">
+                  <div className="fs-locked-icon">🔒</div>
+                  <div className="fs-locked-title">Lyrics are Elite-only</div>
+                  <div className="fs-locked-desc">
+                    Upgrade to Elite to see real-time lyrics, synced to every beat — plus Voice DJ, unlimited plays, and more.
+                  </div>
+                  <button className="btn btn-premium fs-upgrade-btn" onClick={onUpgrade}>
+                    👑 Upgrade to Elite — ₱199/mo
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+      </div>
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════
    PLAYER BAR
 ════════════════════════════════════════════════════════ */
-function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, isPremium, shuffleMode, usage, onLimitHit }) {
+function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, isPremium, shuffleMode, usage, onLimitHit, onUpgrade }) {
   const audioRef                = useRef(null)
   const [playing, setPlaying]   = useState(false)
   const [current, setCurrent]   = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume]     = useState(0.8)
   const [muted, setMuted]       = useState(false)
+  const [fullscreen, setFS]     = useState(false)
   const idx = songs.findIndex(s => s.id === song.id)
 
   useEffect(() => {
@@ -1443,66 +1929,94 @@ function PlayerBar({ song, songs, onChangeSong, onSkip, onClose, liked, onLike, 
     else            { onSkip('next', idx, songs) }
   }
 
+  function handleSeek(val) {
+    if (audioRef.current) audioRef.current.currentTime = (val / 100) * duration
+  }
+
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const skipsOut = !isPremium && usage?.skipsRemaining === 0
 
   return (
-    <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
-      <audio ref={audioRef}
-        src={`${BASE}/api/songs/stream/${song.filePath}`}
-        onTimeUpdate={e => setCurrent(e.target.currentTime)}
-        onLoadedMetadata={e => setDuration(e.target.duration)}
-        onEnded={() => { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }}
-      />
+    <>
+      {fullscreen && (
+        <FullscreenPlayer
+          song={song}
+          playing={playing}
+          current={current}
+          duration={duration}
+          onTogglePlay={togglePlay}
+          onSeek={handleSeek}
+          onPrev={handlePrev}
+          onNext={handleNext}
+          onClose={() => setFS(false)}
+          liked={liked}
+          onLike={onLike}
+          isPremium={isPremium}
+          onUpgrade={() => { setFS(false); onUpgrade() }}
+          idx={idx}
+          total={songs.length}
+          skipsOut={skipsOut}
+        />
+      )}
 
-      <div className="player-info">
-        <div className="player-cover">
-          {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
+      <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
+        <audio ref={audioRef}
+          src={`${BASE}/api/songs/stream/${song.filePath}`}
+          onTimeUpdate={e => setCurrent(e.target.currentTime)}
+          onLoadedMetadata={e => setDuration(e.target.duration)}
+          onEnded={() => { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }}
+        />
+
+        <div className="player-info">
+          <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
+            {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
+            <div className="player-cover-expand">⛶</div>
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="player-title">{song.title}</div>
+            <div className="player-artist">{song.artist?.username || '—'}</div>
+          </div>
+          <button className={`player-like ${liked.includes(song.id) ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
+            {liked.includes(song.id) ? '♥' : '♡'}
+          </button>
         </div>
-        <div style={{ minWidth: 0 }}>
-          <div className="player-title">{song.title}</div>
-          <div className="player-artist">{song.artist?.username || '—'}</div>
+
+        <div className="player-controls">
+          <button className="player-btn" onClick={handlePrev}
+            disabled={idx === 0 || skipsOut}
+            title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
+
+          <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
+
+          <button className="player-btn" onClick={handleNext}
+            disabled={idx === songs.length - 1 || skipsOut}
+            title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
+
+          <div className="player-progress">
+            <span className="player-time">{fmt(current)}</span>
+            <input type="range" min={0} max={100} value={duration ? (current / duration) * 100 : 0}
+              onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
+              className="player-slider" />
+            <span className="player-time">{fmt(duration)}</span>
+          </div>
         </div>
-        <button className={`player-like ${liked.includes(song.id) ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
-          {liked.includes(song.id) ? '♥' : '♡'}
-        </button>
-      </div>
 
-      <div className="player-controls">
-        <button className="player-btn" onClick={handlePrev}
-          disabled={idx === 0 || skipsOut}
-          title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
-
-        <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
-
-        <button className="player-btn" onClick={handleNext}
-          disabled={idx === songs.length - 1 || skipsOut}
-          title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
-
-        <div className="player-progress">
-          <span className="player-time">{fmt(current)}</span>
-          <input type="range" min={0} max={100} value={duration ? (current / duration) * 100 : 0}
-            onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
-            className="player-slider" />
-          <span className="player-time">{fmt(duration)}</span>
+        <div className="player-volume">
+          {!isPremium && (
+            <span title="Shuffle mode — upgrade to Elite for full control" style={{ fontSize: 16, opacity: 0.45, cursor: 'default' }}>🔀</span>
+          )}
+          {isPremium && (
+            <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
+          )}
+          <button className="player-btn" onClick={() => setMuted(m => !m)}>
+            {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
+          </button>
+          <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
+            onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
+            className="player-slider volume-slider" />
+          <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
         </div>
       </div>
-
-      <div className="player-volume">
-        {!isPremium && (
-          <span title="Shuffle mode — upgrade to Elite for full control" style={{ fontSize: 16, opacity: 0.45, cursor: 'default' }}>🔀</span>
-        )}
-        {isPremium && (
-          <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
-        )}
-        <button className="player-btn" onClick={() => setMuted(m => !m)}>
-          {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
-        </button>
-        <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
-          onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
-          className="player-slider volume-slider" />
-        <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
-      </div>
-    </div>
+    </>
   )
 }

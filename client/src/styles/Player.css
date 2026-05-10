@@ -206,12 +206,36 @@
   gap: 24px;
 }
 
+/* Wider layout variant (used after adding extra controls) */
+.player-bar.player-bar-wide {
+  grid-template-columns: 260px minmax(420px, 1fr) 260px;
+  gap: 16px;
+  padding: 0 16px;
+}
+
+.player-cover.player-cover-clickable {
+  cursor: pointer;
+}
+
+.player-cover.player-cover-clickable img {
+  cursor: pointer;
+}
+
+.volume-slider.volume-slider-sm {
+  width: 70px !important;
+}
+
 /* Song info left */
 .player-info {
   display: flex;
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.player-info-clickable {
+  min-width: 0;
+  cursor: pointer;
 }
 
 .player-cover {
