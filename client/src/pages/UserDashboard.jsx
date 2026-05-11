@@ -318,7 +318,6 @@ export default function UserDashboard() {
   const [albums, setAlbums] = useState([])
   const [playlist, setPlaylist] = useState([])
   const [publicPlaylists, setPublicPlaylists] = useState([])
-  const [albums, setAlbums] = useState([])
   const [currentSong, setCurrentSong] = useState(null)
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentQueue, setCurrentQueue] = useState([])
@@ -655,14 +654,9 @@ export default function UserDashboard() {
               onOpenAlbum={(alb) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(alb); }} />
           )}
           {view === 'browse' && (
-<<<<<<< Updated upstream
             <BrowseView songs={songs} publicPlaylists={publicPlaylists} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
-              currentSong={currentSong} onRightClick={handleRightClick}
-=======
-            <BrowseView songs={songs} publicPlaylists={publicPlaylists} liked={liked} onPlay={playSong} onLike={toggleLike}
               savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
               currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
->>>>>>> Stashed changes
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               browseState={browseState} setBrowseState={setBrowseState} />
           )}
@@ -928,11 +922,7 @@ function HomeView({ songs, albums, liked, onPlay, onLike, currentSong, isPlaying
 }
 
 /* ─── BROWSE ─── */
-<<<<<<< Updated upstream
-function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, currentSong, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
-=======
-function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, savedPlaylists, onSavePlaylist, currentSong, isPlaying, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
->>>>>>> Stashed changes
+function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, savedPlaylists, onSavePlaylist, currentSong, isPlaying, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
   const { search, genre, type } = browseState
   const setSearch = (v) => setBrowseState(s => ({ ...s, search: v }))
   const setGenre = (v) => setBrowseState(s => ({ ...s, genre: v }))
@@ -1281,17 +1271,6 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
-<<<<<<< Updated upstream
-            onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack() }}>← Back</button>
-          <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, letterSpacing: 1 }}>{pl.name}</div>
-          <span className="badge badge-pending" style={{ fontSize: 10 }}>{pl.visibility}</span>
-          {isOwner && (
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
-              <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
-                onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
-              <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
-                onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
-=======
             onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack(); }}>← Back</button>
         </div>
         <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -1316,7 +1295,6 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
                 By <strong>{isAlbum ? (pl.artist?.username || 'Artist') : (pl.owner?.username || user?.username || 'User')}</strong>
                 {tracks.length > 0 && ` · ${tracks.length} song${tracks.length !== 1 ? 's' : ''}`}
               </span>
->>>>>>> Stashed changes
             </div>
             {isOwner && (
               <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
@@ -2344,22 +2322,11 @@ function PlayerBar({
   }, [volume, muted])
 
   function handleEnded() {
-<<<<<<< Updated upstream
-    if (loopMode === 'one') {
-      audioRef.current.currentTime = 0
-      audioRef.current.play()
-      return
-    }
-=======
     if (loopMode === 'one') return // Handled by native loop attribute
-    
->>>>>>> Stashed changes
+
     if (idx < queue.length - 1) {
       onChangeSong(queue[idx + 1])
     } else if (loopMode === 'all') {
-<<<<<<< Updated upstream
-      onChangeSong(queue[0])
-=======
       // Loop back to beginning of queue
       const nextSong = queue[0]
       if (nextSong.id === song.id) {
@@ -2367,7 +2334,6 @@ function PlayerBar({
       } else {
         onChangeSong(nextSong)
       }
->>>>>>> Stashed changes
     }
   }
 
