@@ -91,7 +91,7 @@ router.post("/:id/songs", async (req, res) => {
     const count = await PlaylistSong.count({ where: { playlistId: playlist.id } });
     await PlaylistSong.create({ playlistId: playlist.id, songId, position: count + 1 });
 
-    res.status(201).json({ message: "Song added to playlist." });
+    res.status(201).json({ message: "Song added to playlist.", playlistName: playlist.name });
   } catch (err) {
     console.error("POST /playlists/:id/songs error:", err.message);
     res.status(500).json({ message: "Server error." });

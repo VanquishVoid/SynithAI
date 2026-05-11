@@ -44,7 +44,7 @@ router.get("/my", async (req, res) => {
         include: [{
           model: Song, as: "song",
           attributes: ["id","title","genre","coverPath","filePath","plays","status"],
-          include: [{ model: User, as: "artist", attributes: ["username"] }]
+          include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }]
         }],
         order: [["trackNo","ASC"]],
       }],
@@ -64,7 +64,7 @@ router.get("/published", async (req, res) => {
     const albums = await Album.findAll({
       where: { status: "published" },
       include: [
-        { model: User, as: "artist", attributes: ["username"] },
+        { model: User, as: "artist", attributes: ["username", "avatarPath"] },
         {
           model: AlbumSong, as: "tracks",
           include: [{
@@ -89,12 +89,12 @@ router.get("/:id", async (req, res) => {
   try {
     const album = await Album.findByPk(req.params.id, {
       include: [
-        { model: User, as: "artist", attributes: ["username"] },
+        { model: User, as: "artist", attributes: ["username", "avatarPath"] },
         {
           model: AlbumSong, as: "tracks",
           include: [{
             model: Song, as: "song",
-            include: [{ model: User, as: "artist", attributes: ["username"] }]
+            include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }]
           }],
           order: [["trackNo","ASC"]],
         },

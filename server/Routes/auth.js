@@ -135,6 +135,72 @@ router.post("/login", async (req, res) => {
   }
 });
 
+// ─── GET ARTIST PROFILE ───────────────────────────────────────
+// GET /api/auth/artist/:username
+router.get("/artist/:username", verifyToken, async (req, res) => {
+  try {
+    const { Op } = require("sequelize");
+    const artist = await User.findOne({
+      where: { 
+        username: { [Op.iLike]: req.params.username }
+      },
+      attributes: ["id", "username", "avatarPath", "bio", "createdAt", "role", "artistStatus"],
+    });
+
+    if (!artist) {
+      return res.status(404).json({ message: "Artist not found." });
+    }
+
+    const { Song } = require("../models");
+    // Get all approved songs by this artist
+    const songs = await Song.findAll({
+      where: { artistId: artist.id, status: "approved" },
+      include: [{ model: User, as: "artist", attributes: ["username"] }],
+      order: [["createdAt", "DESC"]],
+    });
+
+    // Get all published albums by this artist
+    const { Album, AlbumSong } = require("../models");
+    const albums = await Album.findAll({
+      where: { artistId: artist.id, status: "published" },
+      include: [
+        { model: User, as: "artist", attributes: ["username"] },
+        {
+          model: AlbumSong,
+          as: "tracks",
+          include: [{ model: Song, as: "song" }],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+    });
+
+    // Get all public playlists by this user
+    const { Playlist, PlaylistSong } = require("../models");
+    const playlists = await Playlist.findAll({
+      where: { userId: artist.id, visibility: "public" },
+      include: [
+        { model: User, as: "owner", attributes: ["username", "avatarPath"] },
+        {
+          model: PlaylistSong,
+          as: "tracks",
+          include: [{ model: Song, as: "song" }],
+        },
+      ],
+      order: [["createdAt", "DESC"]],
+    });
+
+    res.json({
+      artist,
+      songs,
+      albums,
+      playlists,
+    });
+  } catch (err) {
+    console.error("GET /artist/:username error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
 // ─── UPDATE PROFILE ───────────────────────────────────────────
 // PUT /api/auth/profile
 // Accepts: multipart/form-data with optional `avatar` file

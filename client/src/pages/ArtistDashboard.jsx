@@ -220,7 +220,9 @@ export default function ArtistDashboard() {
           <div className="sidebar-logo-row">
             <div>
               <span className="logo-text">Synith AI</span>
-              <span className="role-badge artist">Artist</span>
+              <span className="role-badge artist">
+                {user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener'}
+              </span>
             </div>
             <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
               {avatarUrl
@@ -1278,7 +1280,9 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-artist">Artist</span>
+            <span className="badge badge-artist">
+              {user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener'}
+            </span>
             {user.artistStatus && (
               <span className="badge" style={{
                 background: `${statusColor}18`,
@@ -1393,7 +1397,7 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
             {[
               { label: 'Username',      value: user.username },
               { label: 'Email',         value: user.email },
-              { label: 'Account Type',  value: 'Artist' },
+              { label: 'Account Type',  value: user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener' },
               { label: 'Artist Status', value: statusLabel, color: statusColor },
               { label: 'Member Since',  value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (
