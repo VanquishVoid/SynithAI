@@ -9,7 +9,8 @@ const multer      = require("multer");
 const path        = require("path");
 const fs          = require("fs");
 const verifyToken = require("../middleware/auth"); // → ../middleware/auth.js
-const { Song, ArtistApplication, User, AlbumSong, PlaylistSong } = require("../models");
+const { Song, ArtistApplication, User, AlbumSong, PlaylistSong, Follower } = require("../models");
+
 
 const router = express.Router();
 
@@ -235,4 +236,138 @@ router.delete("/song/:id", async (req, res) => {
   }
 });
 
-module.exports = router;
+// ─── FOLLOW ARTIST ────────────────────────────────────────────
+router.post("/:id/follow", async (req, res) => {
+  try {
+    const artistId = req.params.id;
+    const userId = req.user.id;
+
+    if (userId.toString() === artistId.toString()) {
+      return res.status(400).json({ message: "You cannot follow yourself." });
+    }
+
+    const artist = await User.findOne({ where: { id: artistId, role: "artist", artistStatus: "approved" } });
+    if (!artist) {
+      return res.status(404).json({ message: "Artist not found or not verified." });
+    }
+
+    const [follower, created] = await Follower.findOrCreate({
+      where: { userId, artistId },
+    });
+
+    if (!created) {
+      return res.status(409).json({ message: "Already following this artist." });
+    }
+
+    res.json({ message: `You are now following ${artist.username}.` });
+  } catch (err) {
+    console.error("Artist follow error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── UNFOLLOW ARTIST ──────────────────────────────────────────
+router.delete("/:id/follow", async (req, res) => {
+  try {
+    const artistId = req.params.id;
+    const userId = req.user.id;
+
+    const deleted = await Follower.destroy({
+      where: { userId, artistId },
+    });
+
+    if (!deleted) {
+      return res.status(404).json({ message: "You were not following this artist." });
+    }
+
+    res.json({ message: "Unfollowed successfully." });
+  } catch (err) {
+    console.error("Artist unfollow error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── GET FOLLOW STATUS ────────────────────────────────────────
+router.get("/:id/follow-status", async (req, res) => {
+  try {
+    const artistId = req.params.id;
+    const userId = req.user.id;
+
+    const follow = await Follower.findOne({
+      where: { userId, artistId },
+    });
+
+    res.json({ 
+      isFollowing: !!follow,
+      notifications: follow ? follow.notifications : false 
+    });
+  } catch (err) {
+    console.error("Artist follow-status error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── TOGGLE NOTIFICATIONS ──────────────────────────────────────
+router.put("/:id/notifications", verifyToken, async (req, res) => {
+  try {
+    const artistId = req.params.id;
+    const userId = req.user.id;
+
+    const follow = await Follower.findOne({
+      where: { userId, artistId },
+    });
+
+    if (!follow) {
+      return res.status(404).json({ message: "You are not following this artist." });
+    }
+
+    follow.notifications = !follow.notifications;
+    await follow.save();
+
+    res.json({ 
+      message: follow.notifications ? "Notifications enabled." : "Notifications disabled.",
+      notifications: follow.notifications 
+    });
+  } catch (err) {
+    console.error("Artist toggle-notifications error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── GET FOLLOWING LIST ───────────────────────────────────────
+router.get("/following/all", async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const following = await Follower.findAll({
+      where: { userId },
+      include: [
+        {
+          model: User,
+          as: "artist",
+          attributes: ["id", "username", "avatarPath", "artistStatus"],
+        },
+      ],
+    });
+
+    res.json(following.map((f) => f.artist));
+  } catch (err) {
+    console.error("Artist following list error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+
+// Get follower count for the current artist
+router.get("/my-followers-count", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role !== 'artist') {
+      return res.status(403).json({ message: "Only artists can access this." });
+    }
+    const count = await Follower.count({ where: { artistId: req.user.id } });
+    res.json({ count });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+module.exports = router;

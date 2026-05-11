@@ -10,7 +10,7 @@ const path        = require("path");
 const fs          = require("fs");
 const verifyToken = require("../middleware/auth");      // JWT check  → ../middleware/auth.js
 const adminOnly   = require("../middleware/adminOnly"); // Role check → ../middleware/adminOnly.js
-const { User, Song, ArtistApplication, AlbumSong, PlaylistSong } = require("../models");
+const { User, Song, ArtistApplication, AlbumSong, PlaylistSong, Follower, Notification } = require("../models");
 
 const router = express.Router();
 
@@ -120,9 +120,32 @@ router.get("/pending-songs", async (req, res) => {
 // ─── APPROVE SONG ─────────────────────────────────────────────
 router.post("/song/:id/approve", async (req, res) => {
   try {
-    const song = await Song.findByPk(req.params.id);
+    const song = await Song.findByPk(req.params.id, {
+      include: [{ model: User, as: "artist", attributes: ["id", "username"] }]
+    });
     if (!song) return res.status(404).json({ message: "Song not found." });
+    
+    const wasPending = song.status === "pending";
     await song.update({ status: "approved", adminNote: req.body.note || null });
+
+    // Notify followers if it was just published
+    if (wasPending) {
+      const followers = await Follower.findAll({
+        where: { artistId: song.artistId, notifications: true }
+      });
+
+      if (followers.length > 0) {
+        const notifs = followers.map(f => ({
+          userId: f.userId,
+          type: "new_song",
+          title: "New Song Released!",
+          message: `${song.artist?.username || "An artist you follow"} just released a new song: "${song.title}"`,
+          link: `/artist/${song.artist?.username}` // Logic for linking can be refined
+        }));
+        await Notification.bulkCreate(notifs);
+      }
+    }
+
     res.json({ message: "Song published." });
   } catch (err) {
     console.error("Admin approve song error:", err.message);

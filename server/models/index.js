@@ -18,6 +18,9 @@ const PlaylistSong      = require("./PlaylistSong")(sequelize);
 const SongLike          = require("./SongLike")(sequelize);
 const SavedAlbum        = require("./SavedAlbum")(sequelize);
 const SavedPlaylist     = require("./SavedPlaylist")(sequelize);
+const Follower          = require("./Follower")(sequelize);
+const Notification      = require("./Notification")(sequelize);
+
 
 // ── Associations ──────────────────────────────────────────────
 User.hasMany(Song,              { foreignKey: "artistId", as: "songs" });
@@ -52,4 +55,15 @@ SavedAlbum.belongsTo(Album, { foreignKey: "albumId", as: "album" });
 User.hasMany(SavedPlaylist, { foreignKey: "userId", as: "savedPlaylists" });
 SavedPlaylist.belongsTo(Playlist, { foreignKey: "playlistId", as: "playlist" });
 
-module.exports = { sequelize, User, ArtistApplication, Song, Album, AlbumSong, Playlist, PlaylistSong, SongLike, SavedAlbum, SavedPlaylist };
+// Followers
+User.hasMany(Follower, { foreignKey: "userId", as: "following" });
+User.hasMany(Follower, { foreignKey: "artistId", as: "followers" });
+Follower.belongsTo(User, { foreignKey: "userId", as: "user" });
+Follower.belongsTo(User, { foreignKey: "artistId", as: "artist" });
+
+// Notifications
+User.hasMany(Notification, { foreignKey: "userId", as: "notifications" });
+Notification.belongsTo(User, { foreignKey: "userId", as: "user" });
+
+
+module.exports = { sequelize, User, ArtistApplication, Song, Album, AlbumSong, Playlist, PlaylistSong, SongLike, SavedAlbum, SavedPlaylist, Follower, Notification };
