@@ -137,6 +137,8 @@ export default function ArtistDashboard() {
   const [user, setUser]     = useState(null)
   const [songs, setSongs]   = useState([])
   const [albums, setAlbums] = useState([])
+  const [followerCount, setFollowerCount] = useState(0)
+
 
   const [currentSong, setCurrentSong]   = useState(null)
   const [isPlaying, setIsPlaying]       = useState(false)
@@ -151,7 +153,9 @@ export default function ArtistDashboard() {
     setUser(parsed)
     fetchSongs()
     fetchAlbums()
+    fetchFollowers()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
+
   }, [navigate])
 
   async function fetchSongs() {
@@ -173,6 +177,19 @@ export default function ArtistDashboard() {
       else setAlbums([])
     } catch { setAlbums([]) }
   }
+
+  async function fetchFollowers() {
+    try {
+      const res = await fetch(`${BASE}/api/artist/my-followers-count`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setFollowerCount(data.count)
+      }
+    } catch { }
+  }
+
 
   function playSong(song, queue) {
     if (currentSong?.id === song.id) {
@@ -257,7 +274,7 @@ export default function ArtistDashboard() {
         <div className="dash-content">
           {view === 'overview' && (
             <OverviewView
-              user={user} songs={songs} albums={albums}
+              user={user} songs={songs} albums={albums} followerCount={followerCount}
               isApproved={isApproved} isPending={isPending}
               isRejected={isRejected} isIncomplete={isIncomplete}
               onUpload={() => setView('upload')}
@@ -265,11 +282,13 @@ export default function ArtistDashboard() {
               onApply={() => navigate('/artist/apply')}
               onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
             />
+
           )}
           {view === 'upload'  && <UploadView isApproved={isApproved} isPending={isPending} onDone={() => { fetchSongs(); setView('songs') }} />}
           {view === 'songs'   && <SongsView songs={songs} onRefresh={fetchSongs} onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying} />}
           {view === 'albums'  && <AlbumsView albums={albums} songs={songs} isApproved={isApproved} onRefresh={fetchAlbums} onPlay={playSong} currentSong={currentSong} isPlaying={isPlaying} liked={liked} onLike={toggleLike} />}
-          {view === 'profile' && <ArtistProfileView user={user} onLogout={logout} onProfileUpdate={handleProfileUpdate} />}
+          {view === 'profile' && <ArtistProfileView user={user} followerCount={followerCount} onLogout={logout} onProfileUpdate={handleProfileUpdate} />}
+
         </div>
       </div>
 
@@ -290,7 +309,8 @@ export default function ArtistDashboard() {
 }
 
 /* ─── OVERVIEW ─── */
-function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, isIncomplete, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
+function OverviewView({ user, songs, albums, followerCount, isApproved, isPending, isRejected, isIncomplete, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
+
   const approved  = songs.filter(s => s.status === 'approved').length
   const pending   = songs.filter(s => s.status === 'pending').length
   const plays     = songs.reduce((a,s) => a + (s.plays||0), 0)
@@ -347,10 +367,12 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
             {[
               { label:'Total Songs',  value:songs.length, sub:'uploaded'         },
               { label:'Published',    value:approved,     sub:'live songs'       },
+              { label:'Followers',    value:followerCount,sub:'verified fans'    },
               { label:'Under Review', value:pending,      sub:'awaiting admin'   },
               { label:'Albums',       value:pubAlbums,    sub:'published'        },
               { label:'Total Plays',  value:plays,        sub:'across all songs' },
             ].map(s => (
+
               <div className="stat-card" key={s.label}>
                 <div className="stat-label">{s.label}</div>
                 <div className="stat-value">{s.value}</div>
@@ -1140,7 +1162,8 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
 /* ════════════════════════════════════════════════════════
    ARTIST PROFILE  (mirrors listener profile layout)
 ════════════════════════════════════════════════════════ */
-function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
+function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
+
   const fileRef    = useRef()
   const initials   = (user.username || 'AR').slice(0, 2).toUpperCase()
   const avatarUrl  = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
@@ -1415,6 +1438,12 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
           </div>
           <div className="stat-grid" style={{ marginTop: 4 }}>
             <div className="stat-card">
+              <div className="stat-label">Followers</div>
+              <div className="stat-value">{followerCount}</div>
+              <div className="stat-sub">verified fans</div>
+            </div>
+            <div className="stat-card">
+
               <div className="stat-label">Status</div>
               <div className="stat-value" style={{ fontSize: 28, letterSpacing: 0.5 }}>{statusLabel}</div>
               <div className="stat-sub">verification</div>

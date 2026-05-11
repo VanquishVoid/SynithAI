@@ -4,7 +4,7 @@ const multer      = require("multer");
 const path        = require("path");
 const fs          = require("fs");
 const verifyToken = require("../middleware/auth");
-const { Album, AlbumSong, Song, User } = require("../models");
+const { Album, AlbumSong, Song, User, Follower, Notification } = require("../models");
 
 const router = express.Router();
 router.use(verifyToken);
@@ -185,6 +185,23 @@ router.post("/:id/publish", async (req, res) => {
     }
 
     await album.update({ status: "published" });
+
+    // Notify followers
+    const followers = await Follower.findAll({
+      where: { artistId: album.artistId, notifications: true }
+    });
+
+    if (followers.length > 0) {
+      const notifs = followers.map(f => ({
+        userId: f.userId,
+        type: "new_album",
+        title: "New Album Released!",
+        message: `${user.username} just published a new album: "${album.title}"`,
+        link: `/artist/${user.username}` 
+      }));
+      await Notification.bulkCreate(notifs);
+    }
+
     res.json({ message: "Album published." });
   } catch (err) {
     res.status(500).json({ message: "Server error." });

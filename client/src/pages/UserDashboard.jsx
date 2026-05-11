@@ -354,6 +354,14 @@ export default function UserDashboard() {
   const [artistProfile, setArtistProfile] = useState(null)
   const [loadingArtist, setLoadingArtist] = useState(false)
   const [artistProfileSource, setArtistProfileSource] = useState(null)
+  const [isFollowing, setIsFollowing] = useState(false)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false)
+  const [followingList, setFollowingList] = useState([])
+  const [notifications, setNotifications] = useState([])
+  const [showNotifCenter, setShowNotifCenter] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+
 
   const [isShuffled, setIsShuffled] = useState(false)
   const [loopMode, setLoopMode] = useState('none') // 'none' | 'all' | 'one'
@@ -391,7 +399,10 @@ export default function UserDashboard() {
     loadSubStatus()
     loadUsage()
     loadLibrary()
+    loadFollowingList()
+    loadNotifications()
     if (location.state?.upgraded) {
+
       setView('subscription')
       navigate(location.pathname, { replace: true, state: {} })
     }
@@ -471,6 +482,37 @@ export default function UserDashboard() {
     } catch { }
   }
 
+  async function loadFollowingList() {
+    try {
+      const res = await fetch(`${BASE}/api/artist/following/all`, { headers: authHdr() })
+      if (res.ok) setFollowingList(await res.json())
+    } catch { }
+  }
+
+  async function loadNotifications() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications`, { headers: authHdr() })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data)
+        setUnreadCount(data.filter(n => !n.isRead).length)
+      }
+    } catch { }
+  }
+
+  async function markRead(id) {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/${id}/read`, {
+        method: 'PUT', headers: authHdr()
+      })
+      if (res.ok) {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n))
+        setUnreadCount(prev => Math.max(0, prev - 1))
+      }
+    } catch { }
+  }
+
+
   async function loadArtistProfile(username) {
     if (!username) return
     // Flatten navigation: if coming from a playlist view, skip it when going back
@@ -481,7 +523,16 @@ export default function UserDashboard() {
     try {
       const res = await fetch(`${BASE}/api/auth/artist/${encodeURIComponent(username)}`, { headers: authHdr() })
       if (res.ok) {
-        setArtistProfile(await res.json())
+        const data = await res.json()
+        setArtistProfile(data)
+        
+        // Also fetch follow status
+        const fRes = await fetch(`${BASE}/api/artist/${data.artist.id}/follow-status`, { headers: authHdr() })
+        if (fRes.ok) {
+          const fData = await fRes.json()
+          setIsFollowing(fData.isFollowing)
+          setNotificationsEnabled(fData.notifications || false)
+        }
       } else {
         setArtistProfile(null)
       }
@@ -490,6 +541,7 @@ export default function UserDashboard() {
     } finally {
       setLoadingArtist(false)
     }
+
   }
 
   async function playSong(song, queue) {
@@ -584,6 +636,51 @@ export default function UserDashboard() {
       }
     } catch { }
   }
+
+  async function toggleFollow(artistId) {
+    try {
+      const method = isFollowing ? 'DELETE' : 'POST'
+      const res = await fetch(`${BASE}/api/artist/${artistId}/follow`, {
+        method, headers: authHdr()
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setIsFollowing(!isFollowing)
+        if (!isFollowing) {
+          // If we just followed, we might want to default notifications to false or fetch it
+        } else {
+          setNotificationsEnabled(false)
+        }
+        if (artistProfile && artistProfile.artist.id === artistId) {
+          setArtistProfile(prev => ({
+            ...prev,
+            followerCount: isFollowing ? prev.followerCount - 1 : prev.followerCount + 1
+          }))
+        }
+        loadFollowingList()
+        showNotif(data.message, isFollowing ? 'info' : 'success')
+      }
+
+    } catch (err) {
+      showNotif('Failed to update follow status', 'error')
+    }
+  }
+
+  async function toggleNotifications(artistId) {
+    try {
+      const res = await fetch(`${BASE}/api/artist/${artistId}/notifications`, {
+        method: 'PUT', headers: authHdr()
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotificationsEnabled(data.notifications)
+        showNotif(data.message, 'success')
+      }
+    } catch {
+      showNotif('Failed to update notification settings', 'error')
+    }
+  }
+
 
   function handleProfileUpdate(updatedUser) {
     const merged = { ...user, ...updatedUser }
@@ -734,6 +831,34 @@ export default function UserDashboard() {
                 🎵 {usage.playsRemaining} plays left today
               </span>
             )}
+            <div style={{ position: 'relative' }}>
+              <button className="topbar-btn" onClick={() => setShowNotifCenter(!showNotifCenter)} title="Notifications">
+                <span style={{ fontSize: 20 }}>🔔</span>
+                {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
+              </button>
+              {showNotifCenter && (
+                <div className="notif-center">
+                  <div className="notif-header">
+                    <span>Notifications</span>
+                    <button onClick={() => setShowNotifCenter(false)}>✕</button>
+                  </div>
+                  <div className="notif-list">
+                    {notifications.length === 0 ? (
+                      <div className="notif-empty">No notifications yet.</div>
+                    ) : (
+                      notifications.map(n => (
+                        <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`} 
+                          onClick={() => { markRead(n.id); if (n.link) loadArtistProfile(n.link.split('/').pop()); setShowNotifCenter(false); }}>
+                          <div className="notif-title">{n.title}</div>
+                          <div className="notif-msg">{n.message}</div>
+                          <div className="notif-time">{new Date(n.createdAt).toLocaleDateString()}</div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <span className="topbar-greeting">Welcome, <span>{user.username}</span></span>
           </div>
         </header>
@@ -765,7 +890,9 @@ export default function UserDashboard() {
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
               onArtistClick={loadArtistProfile}
-              userPlaylists={playlist} onRefreshPlaylists={loadPlaylist} />
+              userPlaylists={playlist} onRefreshPlaylists={loadPlaylist}
+              following={followingList} />
+
           )}
           {view === 'playlist' && (
             <PlaylistView playlist={playlist} songs={songs} onRefresh={loadPlaylist}
@@ -781,9 +908,10 @@ export default function UserDashboard() {
               }} />
           )}
           {view === 'profile' && (
-            <ProfileView user={user} onLogout={logout} isPremium={isPremium}
+            <ProfileView user={user} followingCount={followingList.length} onLogout={logout} isPremium={isPremium}
               onManageSub={() => setView('subscription')} onProfileUpdate={handleProfileUpdate} />
           )}
+
           {view === 'subscription' && (
             <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />
           )}
@@ -791,7 +919,12 @@ export default function UserDashboard() {
             <ArtistProfileView
               profile={artistProfile}
               loading={loadingArtist}
+              isFollowing={isFollowing}
+              onToggleFollow={toggleFollow}
+              notificationsEnabled={notificationsEnabled}
+              onToggleNotifications={toggleNotifications}
               onPlay={playSong}
+
               onLike={toggleLike}
               liked={liked}
               currentSong={currentSong}
@@ -1286,7 +1419,8 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, sav
 }
 
 /* ─── LIBRARY ─── */
-function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, savedPlaylists, onSavePlaylist, onOpenPlaylist, currentSong, isPlaying, onRightClick, onArtistClick, userPlaylists, onRefreshPlaylists }) {
+function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, savedPlaylists, onSavePlaylist, onOpenPlaylist, currentSong, isPlaying, onRightClick, onArtistClick, userPlaylists, onRefreshPlaylists, following }) {
+
   const [mode, setMode] = useState('list')
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
@@ -1492,7 +1626,29 @@ function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, sa
         )}
       </section>
 
+      {following && following.length > 0 && (
+        <section className="fade-up">
+          <div className="section-header"><span className="section-title">Artists You Follow</span></div>
+          <div className="artists-grid-small">
+            {following.map(art => {
+              const avatar = art.avatarPath ? `${BASE}/uploads/avatars/${art.avatarPath}` : null
+              const inits = getInitials(art.username || 'A')
+              return (
+                <div key={art.id} className="artist-card-small" onClick={() => onArtistClick(art.username)}>
+                  <div className="artist-avatar-small" style={{ backgroundImage: avatar ? `url(${avatar})` : undefined }}>
+                    {!avatar && <span style={{ fontSize: 24, opacity: 0.3 }}>{inits}</span>}
+                  </div>
+                  <div className="artist-name-small">{art.username}</div>
+                  <div className="artist-meta-small">Artist</div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
       <section>
+
         <div className="section-header fade-up"><span className="section-title">♥ Liked Songs</span></div>
         {songs.length === 0 ? (
           <div className="card fade-up"><div className="empty-state">
@@ -1975,7 +2131,8 @@ function EditPlaylistModal({ playlist, onClose, onSave }) {
 }
 
 /* ─── PROFILE ─── */
-function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }) {
+function ProfileView({ user, followingCount, onLogout, isPremium, onManageSub, onProfileUpdate }) {
+
   const fileRef = useRef()
   const initials = getInitials(user.username || 'U')
   const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
@@ -2238,6 +2395,11 @@ function ProfileView({ user, onLogout, isPremium, onManageSub, onProfileUpdate }
               <div className="stat-label">Liked Songs</div>
               <div className="stat-value">{likedCount}</div>
               <div className="stat-sub">in your library</div>
+            </div>
+            <div className="stat-card">
+              <div className="stat-label">Following</div>
+              <div className="stat-value">{followingCount}</div>
+              <div className="stat-sub">verified artists</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">Plan</div>
@@ -2967,8 +3129,9 @@ function PlayerBar({
    ARTIST PROFILE VIEW
 ════════════════════════════════════════════════════════ */
 function ArtistProfileView({
-  profile, loading, onPlay, onLike, liked, currentSong, isPlaying, onOpenAlbum, onBack
+  profile, loading, isFollowing, onToggleFollow, notificationsEnabled, onToggleNotifications, onPlay, onLike, liked, currentSong, isPlaying, onOpenAlbum, onBack
 }) {
+
   if (loading) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24, padding: '40px 0' }}>
@@ -3022,21 +3185,55 @@ function ArtistProfileView({
               {isApprovedArtist ? 'Verified Artist' : 'Verified Listener'}
             </span>
           </div>
-          <h1 style={{ fontSize: 56, margin: '0 0 12px 0', lineHeight: 1, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{artist.username}</h1>
-          {artist.bio && <p style={{ fontSize: 15, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 600 }}>{artist.bio}</p>}
-          <div style={{ display: 'flex', gap: 24, marginTop: 24 }}>
-            {isApprovedArtist && (
+            <h1 style={{ fontSize: 56, margin: '0 0 12px 0', lineHeight: 1, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{artist.username}</h1>
+            {artist.bio && <p style={{ fontSize: 15, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 600 }}>{artist.bio}</p>}
+            
+            <div style={{ display: 'flex', gap: 12, marginTop: 24, alignItems: 'center' }}>
+              {isApprovedArtist && (
+                <button 
+                  className={`btn ${isFollowing ? 'btn-ghost' : 'btn-primary'}`}
+                  onClick={() => onToggleFollow(artist.id)}
+                  style={{ padding: '10px 24px', borderRadius: 20, fontWeight: 700 }}
+                >
+                  {isFollowing ? 'Unfollow' : 'Follow'}
+                </button>
+              )}
+              {isApprovedArtist && isFollowing && (
+                <button 
+                  className={`btn ${notificationsEnabled ? 'btn-red' : 'btn-ghost'}`}
+                  onClick={() => onToggleNotifications(artist.id)}
+                  style={{ 
+                    width: 42, height: 42, borderRadius: '50%', 
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 18, padding: 0
+                  }}
+                  title={notificationsEnabled ? "Disable notifications" : "Enable notifications"}
+                >
+                  {notificationsEnabled ? '🔔' : '🔕'}
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', gap: 24, marginTop: 24 }}>
+              {isApprovedArtist && (
+                <div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{profile.followerCount || 0}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Followers</div>
+                </div>
+              )}
+              {isApprovedArtist && (
+                <div>
+                  <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{songs.length}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Tracks</div>
+                </div>
+              )}
               <div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{songs.length}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Tracks</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{isApprovedArtist ? albums.length : (playlists || []).length}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>{isApprovedArtist ? 'Albums' : 'Playlists'}</div>
               </div>
-            )}
-            <div>
-              <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{isApprovedArtist ? albums.length : (playlists || []).length}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>{isApprovedArtist ? 'Albums' : 'Playlists'}</div>
             </div>
           </div>
-        </div>
+
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 48 }}>

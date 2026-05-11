@@ -4,7 +4,8 @@ const jwt     = require("jsonwebtoken");
 const multer  = require("multer");
 const path    = require("path");
 const fs      = require("fs");
-const { User } = require("../models");
+const { User, Follower, Notification } = require("../models");
+
 const verifyToken = require("../middleware/auth");
 
 const router = express.Router();
@@ -189,11 +190,15 @@ router.get("/artist/:username", verifyToken, async (req, res) => {
       order: [["createdAt", "DESC"]],
     });
 
+    // Get follower count
+    const followerCount = await Follower.count({ where: { artistId: artist.id } });
+
     res.json({
       artist,
       songs,
       albums,
       playlists,
+      followerCount,
     });
   } catch (err) {
     console.error("GET /artist/:username error:", err.message);
@@ -317,6 +322,46 @@ router.put("/change-password", verifyToken, async (req, res) => {
     console.error("Message:", err.message);
     console.error("─────────────────────────────");
     return res.status(500).json({ message: "Server error. Please try again.", detail: err.message });
+  }
+});
+
+// ─── NOTIFICATIONS ─────────────────────────────────────────────
+router.get("/notifications", verifyToken, async (req, res) => {
+  try {
+    const notifications = await Notification.findAll({
+      where: { userId: req.user.id },
+      order: [["createdAt", "DESC"]],
+      limit: 20,
+    });
+    res.json(notifications);
+  } catch (err) {
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+router.put("/notifications/:id/read", verifyToken, async (req, res) => {
+  try {
+    const notif = await Notification.findOne({
+      where: { id: req.params.id, userId: req.user.id },
+    });
+    if (!notif) return res.status(404).json({ message: "Notification not found." });
+    notif.isRead = true;
+    await notif.save();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+router.put("/notifications/read-all", verifyToken, async (req, res) => {
+  try {
+    await Notification.update(
+      { isRead: true },
+      { where: { userId: req.user.id, isRead: false } }
+    );
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: "Server error." });
   }
 });
 
