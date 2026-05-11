@@ -315,12 +315,15 @@ export default function UserDashboard() {
   const [view, setView] = useState('home')
   const [user, setUser] = useState(null)
   const [songs, setSongs] = useState([])
+  const [albums, setAlbums] = useState([])
   const [playlist, setPlaylist] = useState([])
   const [publicPlaylists, setPublicPlaylists] = useState([])
   const [albums, setAlbums] = useState([])
   const [currentSong, setCurrentSong] = useState(null)
+  const [isPlaying, setIsPlaying] = useState(false)
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked] = useState([])
+  const [savedPlaylists, setSavedPlaylists] = useState([])
   const [subStatus, setSubStatus] = useState('free')
   const [subEndsAt, setSubEndsAt] = useState(null)
   const [ctxMenu, setCtxMenu] = useState(null)
@@ -351,12 +354,14 @@ export default function UserDashboard() {
     if (parsed.role !== 'user') { navigate('/login'); return }
     setUser(parsed)
     loadSongs()
+    loadAlbums()
     loadPlaylist()
     loadPublicPlaylists()
     loadAlbums()  
     loadSubStatus()
     loadUsage()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
+    setSavedPlaylists(JSON.parse(localStorage.getItem('synith_saved_playlists') || '[]'))
     if (location.state?.upgraded) {
       setView('subscription')
       navigate(location.pathname, { replace: true, state: {} })
@@ -380,6 +385,13 @@ export default function UserDashboard() {
     try {
       const res = await fetch(`${BASE}/api/playlist/my`, { headers: authHdr() })
       if (res.ok) setPlaylist(await res.json())
+    } catch { }
+  }
+
+  async function loadAlbums() {
+    try {
+      const res = await fetch(`${BASE}/api/albums/published`, { headers: authHdr() })
+      if (res.ok) setAlbums(await res.json())
     } catch { }
   }
 
@@ -420,6 +432,11 @@ export default function UserDashboard() {
   }
 
   async function playSong(song, queue) {
+    if (currentSong?.id === song.id) {
+      setIsPlaying(!isPlaying)
+      return
+    }
+
     try {
       const res = await fetch(`${BASE}/api/songs/${song.id}/play`, {
         method: 'POST', headers: authHdr()
@@ -441,6 +458,7 @@ export default function UserDashboard() {
 
     setCurrentSong(song)
     setCurrentQueue(resolvedQueue)
+    setIsPlaying(true)
     speak(song)
   }
 
@@ -483,6 +501,14 @@ export default function UserDashboard() {
     setLiked(prev => {
       const next = prev.includes(songId) ? prev.filter(i => i !== songId) : [...prev, songId]
       localStorage.setItem('synith_liked', JSON.stringify(next))
+      return next
+    })
+  }
+
+  function toggleSavePlaylist(playlistId) {
+    setSavedPlaylists(prev => {
+      const next = prev.includes(playlistId) ? prev.filter(i => i !== playlistId) : [...prev, playlistId]
+      localStorage.setItem('synith_saved_playlists', JSON.stringify(next))
       return next
     })
   }
@@ -623,24 +649,35 @@ export default function UserDashboard() {
 
         <div className="dash-content">
           {view === 'home' && (
-            <HomeView songs={songs} liked={liked} onPlay={playSong} onLike={toggleLike}
-              currentSong={currentSong} isPremium={isPremium}
-              onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} usage={usage} />
+            <HomeView songs={songs} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
+              currentSong={currentSong} isPlaying={isPlaying} isPremium={isPremium}
+              onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} usage={usage}
+              onOpenAlbum={(alb) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(alb); }} />
           )}
           {view === 'browse' && (
+<<<<<<< Updated upstream
             <BrowseView songs={songs} publicPlaylists={publicPlaylists} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
               currentSong={currentSong} onRightClick={handleRightClick}
+=======
+            <BrowseView songs={songs} publicPlaylists={publicPlaylists} liked={liked} onPlay={playSong} onLike={toggleLike}
+              savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
+              currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
+>>>>>>> Stashed changes
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               browseState={browseState} setBrowseState={setBrowseState} />
           )}
           {view === 'library' && (
             <LibraryView songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike}
-              currentSong={currentSong} onRightClick={handleRightClick} />
+              publicPlaylists={publicPlaylists} savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
+              onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
+              currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick} />
           )}
           {view === 'playlist' && (
             <PlaylistView playlist={playlist} songs={songs} onRefresh={loadPlaylist}
-              onPlay={playSong} currentSong={currentSong} liked={liked}
+              onPlay={playSong} currentSong={currentSong} isPlaying={isPlaying} liked={liked}
+              publicPlaylists={publicPlaylists} savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
               onLike={toggleLike} onRightClick={handleRightClick}
+              user={user}
               externalPlaylist={openPlaylistReq} onClearExternal={() => setOpenPlaylistReq(null)}
               onBack={() => {
                 if (openPlaylistSource) { setView(openPlaylistSource); setOpenPlaylistSource(null) }
@@ -659,6 +696,8 @@ export default function UserDashboard() {
       {currentSong && (
         <PlayerBar
           song={currentSong}
+          playing={isPlaying}
+          setPlaying={setIsPlaying}
           songs={currentQueue.length ? currentQueue : songs}
           onChangeSong={s => playSong(s, currentQueue)}
           onSkip={(dir, idx, q) => handleSkip(dir, idx, q)}
@@ -789,8 +828,27 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying, onRightClick }) {
   )
 }
 
+/* ─── ALBUM CARD ─── */
+function AlbumCard({ album, onClick }) {
+  const coverUrl = album.coverPath ? `${BASE}/uploads/covers/${album.coverPath}` : null
+  const trackCount = (album.tracks || []).length
+  return (
+    <div className="song-card album-card" onClick={onClick}>
+      <div className="song-cover">
+        {coverUrl ? <img src={coverUrl} alt={album.title} /> : <div className="song-cover-placeholder">💿</div>}
+        <div className="song-play-overlay">📂</div>
+      </div>
+      <div className="song-info">
+        <div className="song-title">{album.title}</div>
+        <div className="song-artist">{album.artist?.username || 'Artist'}</div>
+        <div className="song-genre">{trackCount} track{trackCount !== 1 ? 's' : ''}</div>
+      </div>
+    </div>
+  )
+}
+
 /* ─── HOME ─── */
-function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgrade, onRightClick, usage }) {
+function HomeView({ songs, albums, liked, onPlay, onLike, currentSong, isPlaying, isPremium, onUpgrade, onRightClick, usage, onOpenAlbum }) {
   const recent = [...songs].slice(0, 6)
   const popular = [...songs].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 6)
 
@@ -824,22 +882,33 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
         </div>
       )}
 
-      {songs.length === 0 ? (
+      {songs.length === 0 && albums.length === 0 ? (
         <div className="card fade-up-1">
           <div className="empty-state">
             <div className="empty-icon">🎵</div>
-            <div className="empty-title">No songs yet</div>
+            <div className="empty-title">No releases yet</div>
             <div className="empty-desc">Check back once artists upload music and admin approves it.</div>
           </div>
         </div>
       ) : (
         <>
+          {albums.length > 0 && (
+            <div className="fade-up-1" style={{ marginBottom: 32 }}>
+              <div className="section-header"><span className="section-title">💿 New Albums</span></div>
+              <div className="songs-grid">
+                {albums.slice(0, 6).map(a => (
+                  <AlbumCard key={a.id} album={a} onClick={() => onOpenAlbum(a)} />
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="fade-up-2">
             <div className="section-header"><span className="section-title">🔥 New Releases</span></div>
             <div className="songs-grid">
               {recent.map(s => (
                 <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
+                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} onRightClick={onRightClick} />
               ))}
             </div>
           </div>
@@ -848,7 +917,7 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
             <div className="songs-grid">
               {popular.map(s => (
                 <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
+                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} onRightClick={onRightClick} />
               ))}
             </div>
           </div>
@@ -859,7 +928,11 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
 }
 
 /* ─── BROWSE ─── */
+<<<<<<< Updated upstream
 function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, currentSong, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
+=======
+function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, savedPlaylists, onSavePlaylist, currentSong, isPlaying, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
+>>>>>>> Stashed changes
   const { search, genre, type } = browseState
   const setSearch = (v) => setBrowseState(s => ({ ...s, search: v }))
   const setGenre = (v) => setBrowseState(s => ({ ...s, genre: v }))
@@ -944,7 +1017,7 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, cur
           <div className="songs-grid fade-up-1">
             {filteredSongs.map(s => (
               <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
+                liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} onRightClick={onRightClick} />
             ))}
           </div>
         )
@@ -1016,8 +1089,16 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, cur
                     <div className="playlist-row-meta">By {pl.owner?.username || 'Unknown'} · {count} song{count !== 1 ? 's' : ''}</div>
                     {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
                   </div>
-                  <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
-                    onClick={e => { e.stopPropagation(); handlePlayPlaylist(pl) }}>▶ Play</button>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button className={`player-like ${savedPlaylists.includes(pl.id) ? 'liked' : ''}`}
+                      style={{ fontSize: 18 }}
+                      title={savedPlaylists.includes(pl.id) ? "Remove from Library" : "Add to Library"}
+                      onClick={e => { e.stopPropagation(); onSavePlaylist(pl.id) }}>
+                      {savedPlaylists.includes(pl.id) ? '♥' : '♡'}
+                    </button>
+                    <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
+                      onClick={e => { e.stopPropagation(); handlePlayPlaylist(pl) }}>▶ Play</button>
+                  </div>
                 </div>
               )
             })}
@@ -1029,32 +1110,85 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, cur
 }
 
 /* ─── LIBRARY ─── */
-function LibraryView({ songs, liked, onPlay, onLike, currentSong, onRightClick }) {
+function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, savedPlaylists, onSavePlaylist, onOpenPlaylist, currentSong, isPlaying, onRightClick }) {
+  const followedPlaylists = (publicPlaylists || []).filter(pl => savedPlaylists.includes(pl.id))
+
+  function handlePlayPlaylist(pl) {
+    const tracks = (pl.tracks || []).sort((a, b) => a.position - b.position)
+    const trackSongs = tracks.map(t => t.song).filter(Boolean)
+    if (trackSongs.length > 0) {
+      onPlay(trackSongs[0], trackSongs)
+    }
+  }
+
   return (
-    <>
-      <div className="section-header fade-up"><span className="section-title">♥ Liked Songs</span></div>
-      {songs.length === 0 ? (
-        <div className="card fade-up"><div className="empty-state">
-          <div className="empty-icon">♡</div>
-          <div className="empty-title">No liked songs</div>
-          <div className="empty-desc">Tap the heart on any song to save it here.</div>
-        </div></div>
-      ) : (
-        <div className="songs-grid fade-up-1">
-          {songs.map(s => (
-            <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-              liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} onRightClick={onRightClick} />
-          ))}
-        </div>
-      )}
-    </>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+      <section>
+        <div className="section-header fade-up"><span className="section-title">♥ Liked Songs</span></div>
+        {songs.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">♡</div>
+            <div className="empty-title">No liked songs</div>
+            <div className="empty-desc">Tap the heart on any song to save it here.</div>
+          </div></div>
+        ) : (
+          <div className="songs-grid fade-up-1">
+            {songs.map(s => (
+              <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
+                liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} onRightClick={onRightClick} />
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <div className="section-header fade-up"><span className="section-title">≡ Saved Playlists</span></div>
+        {followedPlaylists.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">≡</div>
+            <div className="empty-title">No saved playlists</div>
+            <div className="empty-desc">Browse public playlists and save them to your library.</div>
+          </div></div>
+        ) : (
+          <div className="playlist-list fade-up-1">
+            {followedPlaylists.map(pl => {
+              const count = (pl.tracks || []).length
+              const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
+              const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
+              return (
+                <div key={pl.id} className="playlist-row" onClick={() => onOpenPlaylist(pl)}>
+                  <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
+                    {!coverUrl && <span style={{ fontSize: 22, opacity: 0.3 }}>≡</span>}
+                  </div>
+                  <div className="playlist-row-info">
+                    <div className="playlist-row-name">{pl.name}</div>
+                    <div className="playlist-row-meta">By {pl.owner?.username || 'Unknown'} · {count} song{count !== 1 ? 's' : ''}</div>
+                    {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
+                  </div>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button className="player-like liked"
+                      style={{ fontSize: 18 }}
+                      title="Remove from Library"
+                      onClick={e => { e.stopPropagation(); onSavePlaylist(pl.id) }}>
+                      ♥
+                    </button>
+                    <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
+                      onClick={e => { e.stopPropagation(); handlePlayPlaylist(pl) }}>▶ Play</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </section>
+    </div>
   )
 }
 
 /* ════════════════════════════════════════════════════════
    PLAYLIST VIEW
 ════════════════════════════════════════════════════════ */
-function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, onLike, onRightClick, externalPlaylist, onClearExternal, onBack }) {
+function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlaying, liked, onLike, onRightClick, publicPlaylists, savedPlaylists, onSavePlaylist, externalPlaylist, onClearExternal, onBack, user }) {
   const [mode, setMode] = useState('list')
   const [selected, setSelected] = useState(null)
   const [newName, setNewName] = useState('')
@@ -1109,12 +1243,35 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
     } catch { }
   }
 
+  function renderRow(pl) {
+    const count = (pl.tracks || []).length
+    const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
+    const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
+    return (
+      <div key={pl.id} className="playlist-row" onClick={() => { setSelected(pl); setMode('view') }}>
+        <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
+          {!coverUrl && <span style={{ fontSize: 22, opacity: 0.3 }}>≡</span>}
+        </div>
+        <div className="playlist-row-info">
+          <div className="playlist-row-name">{pl.name}</div>
+          <div className="playlist-row-meta">{count} song{count !== 1 ? 's' : ''} · {pl.visibility}</div>
+          {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
+        </div>
+        <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}>Open →</button>
+      </div>
+    )
+  }
+
   if (mode === 'view' && selected) {
     const pl = playlist.find(p => p.id === selected.id) || selected
-    const isOwner = playlist.some(p => p.id === pl.id)
-    const tracks = (pl.tracks || []).sort((a, b) => a.position - b.position)
+    const isAlbum = !!pl.artistId || !!pl.artist
+    const isOwner = !isAlbum && playlist.some(p => p.id === pl.id)
+    const tracks = (pl.tracks || []).sort((a, b) => (a.position || a.trackNo) - (b.position || b.trackNo))
     const trackSongs = tracks.map(t => t.song).filter(Boolean)
     const trackIds = tracks.map(t => t.songId || t.song?.id)
+
+    const firstCover = tracks.find(t => t.song?.coverPath)?.song?.coverPath
+    const effectiveCover = pl.coverPath || firstCover
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
         {showAddSongs && isOwner && (
@@ -1124,6 +1281,7 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
+<<<<<<< Updated upstream
             onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack() }}>← Back</button>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, letterSpacing: 1 }}>{pl.name}</div>
           <span className="badge badge-pending" style={{ fontSize: 10 }}>{pl.visibility}</span>
@@ -1133,8 +1291,42 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
                 onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
               <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
                 onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
+=======
+            onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack(); }}>← Back</button>
+        </div>
+        <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="playlist-view-cover" style={{
+            width: 190, height: 190, borderRadius: 12, overflow: 'hidden',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.5)', background: 'var(--bg-card)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center'
+          }}>
+            {effectiveCover ? (
+              <img src={`${BASE}/uploads/covers/${effectiveCover}`}
+                alt={pl.name || pl.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              <span style={{ fontSize: 64, opacity: 0.2 }}>{isAlbum ? '💿' : '≡'}</span>
+            )}
+          </div>
+          <div style={{ flex: 1, minWidth: 300 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, marginBottom: 8, opacity: 0.7 }}>{isAlbum ? 'ALBUM' : 'PLAYLIST'}</div>
+            <h1 style={{ fontSize: 48, margin: '0 0 12px 0', lineHeight: 1 }}>{pl.name || pl.title}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <span className="badge badge-pending" style={{ fontSize: 10 }}>{isAlbum ? (pl.genre || 'Album') : pl.visibility}</span>
+              <span style={{ color: 'var(--text-secondary)', fontSize: 14 }}>
+                By <strong>{isAlbum ? (pl.artist?.username || 'Artist') : (pl.owner?.username || user?.username || 'User')}</strong>
+                {tracks.length > 0 && ` · ${tracks.length} song${tracks.length !== 1 ? 's' : ''}`}
+              </span>
+>>>>>>> Stashed changes
             </div>
-          )}
+            {isOwner && (
+              <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+                <button className="btn btn-red" style={{ fontSize: 12, padding: '7px 14px' }}
+                  onClick={() => setShowAddSongs(true)}>+ Add Songs</button>
+                <button className="btn btn-reject" style={{ padding: '6px 12px', fontSize: 12 }}
+                  onClick={() => deletePlaylist(pl)}>🗑 Delete</button>
+              </div>
+            )}
+          </div>
         </div>
         {pl.description && <p style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{pl.description}</p>}
         <div className="card fade-up">
@@ -1154,8 +1346,22 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
             </div>
           ) : (
             <>
-              <button className="btn btn-red" style={{ marginBottom: 16, alignSelf: 'flex-start' }}
-                onClick={() => { if (trackSongs.length) onPlay(trackSongs[0], trackSongs) }}>▶ Play All</button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+                {trackSongs.length > 0 && (
+                  <button className="btn btn-red"
+                    onClick={() => onPlay(trackSongs.some(s => s.id === currentSong?.id) ? currentSong : trackSongs[0], trackSongs)}>
+                    {isPlaying && trackSongs.some(s => s.id === currentSong?.id) ? '⏸ Pause' : '▶ Play All'}
+                  </button>
+                )}
+                {selected.userId !== user?.id && (
+                  <button className={`player-like ${savedPlaylists.includes(selected.id) ? 'liked' : ''}`}
+                    style={{ fontSize: 24 }}
+                    title={savedPlaylists.includes(selected.id) ? "Remove from Library" : "Add to Library"}
+                    onClick={() => onSavePlaylist(selected.id)}>
+                    {savedPlaylists.includes(selected.id) ? '♥' : '♡'}
+                  </button>
+                )}
+              </div>
               <table className="data-table">
                 <thead><tr><th>#</th><th>Song</th><th>Artist</th><th>Genre</th><th></th></tr></thead>
                 <tbody>
@@ -1167,7 +1373,11 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
                         onClick={() => onPlay(s, trackSongs)}
                         onContextMenu={e => onRightClick && onRightClick(e, s)}>
                         <td style={{ color: 'var(--text-muted)', width: 36 }}>
-                          {isPlaying ? <span style={{ color: '#e74c3c' }}>▶</span> : i + 1}
+                          {currentSong?.id === s.id ? (
+                            <span style={{ color: '#e74c3c' }}>{isPlaying ? '⏸' : '▶'}</span>
+                          ) : (
+                            i + 1
+                          )}
                         </td>
                         <td style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{s.title}</td>
                         <td>{s.artist?.username || '—'}</td>
@@ -1236,41 +1446,55 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
     )
   }
 
+  const followedPlaylists = (publicPlaylists || []).filter(pl => savedPlaylists.includes(pl.id))
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ fontSize: 13, color: 'var(--text-muted)' }}>{playlist.length} playlist{playlist.length !== 1 ? 's' : ''}</div>
-        <button className="btn btn-red" onClick={() => setMode('create')}>+ New Playlist</button>
-      </div>
-      {playlist.length === 0 ? (
-        <div className="card fade-up"><div className="empty-state">
-          <div className="empty-icon">≡</div>
-          <div className="empty-title">No playlists yet</div>
-          <div className="empty-desc">Create a playlist, then right-click any song to add it.</div>
-          <button className="btn btn-red" style={{ marginTop: 8 }} onClick={() => setMode('create')}>+ Create Playlist</button>
-        </div></div>
-      ) : (
-        <div className="playlist-list fade-up">
-          {playlist.map(pl => {
-            const count = (pl.tracks || []).length
-            const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
-            const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
-            return (
-              <div key={pl.id} className="playlist-row" onClick={() => { setSelected(pl); setMode('view') }}>
-                <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
-                  {!coverUrl && <span style={{ fontSize: 22, opacity: 0.3 }}>≡</span>}
-                </div>
-                <div className="playlist-row-info">
-                  <div className="playlist-row-name">{pl.name}</div>
-                  <div className="playlist-row-meta">{count} song{count !== 1 ? 's' : ''} · {pl.visibility}</div>
-                  {pl.description && <div className="playlist-row-desc">{pl.description}</div>}
-                </div>
-                <button className="btn btn-ghost" style={{ marginLeft: 'auto', padding: '7px 14px', fontSize: 12, flexShrink: 0 }}
-                  onClick={e => { e.stopPropagation(); setSelected(pl); setMode('view') }}>Open →</button>
-              </div>
-            )
-          })}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 32 }}>
+      <section>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div className="section-title">My Playlists</div>
+          <button className="btn btn-red" onClick={() => setMode('create')}>+ New Playlist</button>
         </div>
+        {playlist.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">≡</div>
+            <div className="empty-title">No playlists yet</div>
+            <div className="empty-desc">Create a playlist, then right-click any song to add it.</div>
+          </div></div>
+        ) : (
+          <div className="playlist-list fade-up">
+            {playlist.map(renderRow)}
+          </div>
+        )}
+      </section>
+
+      {followedPlaylists.length > 0 && (
+        <section>
+          <div className="section-title" style={{ marginBottom: 20 }}>Saved Playlists</div>
+          <div className="playlist-list fade-up">
+            {followedPlaylists.map(pl => {
+              const count = (pl.tracks || []).length
+              const firstCover = (pl.tracks || []).find(t => t.song?.coverPath)?.song?.coverPath
+              const coverUrl = firstCover ? `${BASE}/uploads/covers/${firstCover}` : null
+              return (
+                <div key={pl.id} className="playlist-row" onClick={() => { setSelected(pl); setMode('view') }}>
+                  <div className="playlist-row-cover" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }}>
+                    {!coverUrl && <span style={{ fontSize: 22, opacity: 0.3 }}>≡</span>}
+                  </div>
+                  <div className="playlist-row-info">
+                    <div className="playlist-row-name">{pl.name}</div>
+                    <div className="playlist-row-meta">By {pl.owner?.username || 'Unknown'} · {count} song{count !== 1 ? 's' : ''}</div>
+                  </div>
+                  <button className="player-like liked"
+                    style={{ marginLeft: 'auto', fontSize: 18 }}
+                    onClick={e => { e.stopPropagation(); onSavePlaylist(pl.id) }}>
+                    ♥
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
       )}
     </div>
   )
@@ -1849,7 +2073,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
 function FullscreenPlayer({
   song, playing, current, duration, onTogglePlay, onSeek,
   onPrev, onNext, onClose, liked, onLike, isPremium,
-  onUpgrade, idx, total, skipsOut
+  onUpgrade, idx, total, skipsOut, loopMode
 }) {
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -1864,18 +2088,32 @@ function FullscreenPlayer({
 
   useEffect(() => {
     if (!isPremium) return
-    setLyrics(null); setLL(true); setLE(false)
-    const artist = song.artist?.username || ''
-    const title = song.title || ''
-    fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.lyrics) setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
-        else setLE(true)
-      })
-      .catch(() => setLE(true))
-      .finally(() => setLL(false))
+    fetchLyrics()
   }, [song.id, isPremium])
+
+  async function fetchLyrics() {
+    setLyrics(null); setLL(true); setLE(false)
+    let artist = song.artist?.username || ''
+    let title = song.title || ''
+    
+    // Clean up title (remove common tags that break lyrics search)
+    title = title.replace(/\s*[\(\[].*?(Official|Lyrics|Video|Explicit).*?[\)\]]/gi, '').trim()
+    title = title.replace(/\s*feat\..*/gi, '').trim()
+    try {
+      const res = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
+      const d = await res.json()
+      if (d.lyrics) {
+        setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
+      } else {
+        setLE(true)
+      }
+    } catch (err) {
+      console.error("Lyrics fetch failed:", err)
+      setLE(true)
+    } finally {
+      setLL(false)
+    }
+  }
 
   const parsedLines = useCallback(() => {
     if (!lyrics) return []
@@ -1955,7 +2193,7 @@ function FullscreenPlayer({
   const hasTimed = lines.some(l => l.time !== null)
 
   return (
-    <div className="fs-overlay" onClick={onClose}>
+    <div className={`fs-overlay ${isPremium ? 'is-premium' : ''}`} onClick={onClose}>
       <div className="fs-bg" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }} />
       <div className="fs-bg-dim" />
       <div className="fs-modal" onClick={e => e.stopPropagation()}>
@@ -1976,8 +2214,12 @@ function FullscreenPlayer({
             {song.genre && <div className="fs-song-genre">{song.genre}</div>}
           </div>
           <div className="fs-like-row">
-            <button className={`fs-like-btn ${liked ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
-              {liked ? '♥' : '♡'}
+            <button className={`fs-like-btn ${liked ? 'liked' : ''}`} 
+              onClick={() => onLike(song.id)}
+              title={liked ? "Remove from Liked Songs" : "Add to Liked Songs"}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill={liked ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+              </svg>
             </button>
             {isPremium && <span className="fs-elite-tag">👑 Elite</span>}
           </div>
@@ -1992,9 +2234,11 @@ function FullscreenPlayer({
             </div>
           </div>
           <div className="fs-controls">
-            <button className="fs-btn" onClick={onPrev} disabled={idx === 0 || skipsOut} title="Previous">⏮</button>
+            <button className="fs-btn" onClick={onPrev} 
+              disabled={(idx === 0 && loopMode === 'none') || skipsOut} title="Previous">⏮</button>
             <button className="fs-btn fs-play" onClick={onTogglePlay}>{playing ? '⏸' : '▶'}</button>
-            <button className="fs-btn" onClick={onNext} disabled={idx === total - 1 || skipsOut} title="Next">⏭</button>
+            <button className="fs-btn" onClick={onNext} 
+              disabled={(idx === total - 1 && loopMode === 'none') || skipsOut} title="Next">⏭</button>
           </div>
           <div className="fs-track-count">{idx + 1} / {total}</div>
         </div>
@@ -2015,7 +2259,8 @@ function FullscreenPlayer({
                 <div className="fs-lyrics-unavail">
                   <div style={{ fontSize: 32, opacity: 0.3 }}>🎤</div>
                   <div>Lyrics not available for this track.</div>
-                  <div style={{ fontSize: 12, opacity: 0.5, marginTop: 4 }}>Try searching on Genius or AZLyrics.</div>
+                  <button className="btn btn-ghost" style={{ marginTop: 12, fontSize: 12 }} onClick={fetchLyrics}>↻ Try Again</button>
+                  <div style={{ fontSize: 12, opacity: 0.5, marginTop: 12 }}>Try searching on Genius or AZLyrics.</div>
                 </div>
               )}
               {lyrics && !lyricsLoading && (
@@ -2064,12 +2309,11 @@ function FullscreenPlayer({
    PLAYER BAR — with Shuffle & Loop
 ════════════════════════════════════════════════════════ */
 function PlayerBar({
-  song, songs, onChangeSong, onSkip, onClose, liked, onLike,
+  song, songs, playing, setPlaying, onChangeSong, onSkip, onClose, liked, onLike,
   isPremium, isShuffled, loopMode, onShuffleToggle, onLoopToggle,
   usage, onLimitHit, onUpgrade
 }) {
   const audioRef = useRef(null)
-  const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(0.8)
@@ -2087,25 +2331,43 @@ function PlayerBar({
   const idx = queue.findIndex(s => s.id === song.id)
 
   useEffect(() => {
-    if (!audioRef.current) return
-    audioRef.current.load()
-    audioRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
-  }, [song.id])
+    if (!audioRef.current || !song) return
+    if (playing) {
+      audioRef.current.play().catch(() => setPlaying(false))
+    } else {
+      audioRef.current.pause()
+    }
+  }, [song.id, playing, setPlaying])
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = muted ? 0 : volume
   }, [volume, muted])
 
   function handleEnded() {
+<<<<<<< Updated upstream
     if (loopMode === 'one') {
       audioRef.current.currentTime = 0
       audioRef.current.play()
       return
     }
+=======
+    if (loopMode === 'one') return // Handled by native loop attribute
+    
+>>>>>>> Stashed changes
     if (idx < queue.length - 1) {
       onChangeSong(queue[idx + 1])
     } else if (loopMode === 'all') {
+<<<<<<< Updated upstream
       onChangeSong(queue[0])
+=======
+      // Loop back to beginning of queue
+      const nextSong = queue[0]
+      if (nextSong.id === song.id) {
+        if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+      } else {
+        onChangeSong(nextSong)
+      }
+>>>>>>> Stashed changes
     }
   }
 
@@ -2118,13 +2380,47 @@ function PlayerBar({
   }
 
   function handlePrev() {
-    if (isPremium) { if (idx > 0) onChangeSong(queue[idx - 1]) }
-    else { onSkip('prev', idx, queue) }
+    if (isPremium) {
+      if (loopMode === 'one') {
+        if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+        return
+      }
+      let prevSong = null
+      if (idx > 0) prevSong = queue[idx - 1]
+      else if (loopMode !== 'none') prevSong = queue[queue.length - 1]
+
+      if (prevSong) {
+        if (prevSong.id === song.id) {
+          if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+        } else {
+          onChangeSong(prevSong)
+        }
+      }
+    } else {
+      onSkip('prev', idx, queue)
+    }
   }
 
   function handleNext() {
-    if (isPremium) { if (idx < queue.length - 1) onChangeSong(queue[idx + 1]) }
-    else { onSkip('next', idx, queue) }
+    if (isPremium) {
+      if (loopMode === 'one') {
+        if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+        return
+      }
+      let nextSong = null
+      if (idx < queue.length - 1) nextSong = queue[idx + 1]
+      else if (loopMode !== 'none') nextSong = queue[0]
+
+      if (nextSong) {
+        if (nextSong.id === song.id) {
+          if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+        } else {
+          onChangeSong(nextSong)
+        }
+      }
+    } else {
+      onSkip('next', idx, queue)
+    }
   }
 
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
@@ -2155,15 +2451,17 @@ function PlayerBar({
           onSeek={val => { if (audioRef.current) audioRef.current.currentTime = (val / 100) * duration }}
           onPrev={handlePrev} onNext={handleNext}
           onClose={() => setFS(false)}
-          liked={liked} onLike={onLike} isPremium={isPremium}
+          liked={liked.includes(song.id)} onLike={onLike} isPremium={isPremium}
           onUpgrade={() => { setFS(false); onUpgrade() }}
           idx={idx} total={queue.length} skipsOut={skipsOut}
+          loopMode={loopMode}
         />
       )}
 
       <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
         <audio ref={audioRef}
           src={`${BASE}/api/songs/stream/${song.filePath}`}
+          loop={loopMode === 'one'}
           onTimeUpdate={e => setCurrent(e.target.currentTime)}
           onLoadedMetadata={e => setDuration(e.target.duration)}
           onEnded={handleEnded}
@@ -2210,7 +2508,7 @@ function PlayerBar({
           </button>
 
           <button className="player-btn" onClick={handlePrev}
-            disabled={idx === 0 || skipsOut}
+            disabled={(idx === 0 && loopMode === 'none') || skipsOut}
             title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
 
           <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>

@@ -139,6 +139,7 @@ export default function ArtistDashboard() {
   const [albums, setAlbums] = useState([])
 
   const [currentSong, setCurrentSong]   = useState(null)
+  const [isPlaying, setIsPlaying]       = useState(false)
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked]               = useState([])
 
@@ -174,8 +175,14 @@ export default function ArtistDashboard() {
   }
 
   function playSong(song, queue) {
+    if (currentSong?.id === song.id) {
+      setIsPlaying(!isPlaying)
+      return
+    }
+
     setCurrentSong(song)
     setCurrentQueue(queue || songs)
+    setIsPlaying(true)
     fetch(`${BASE}/api/songs/${song.id}/play`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
@@ -254,12 +261,12 @@ export default function ArtistDashboard() {
               onUpload={() => setView('upload')}
               onAlbums={() => setView('albums')}
               onApply={() => navigate('/artist/apply')}
-              onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong}
+              onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
             />
           )}
           {view === 'upload'  && <UploadView isApproved={isApproved} isPending={isPending} onDone={() => { fetchSongs(); setView('songs') }} />}
-          {view === 'songs'   && <SongsView songs={songs} onRefresh={fetchSongs} onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} />}
-          {view === 'albums'  && <AlbumsView albums={albums} songs={songs} isApproved={isApproved} onRefresh={fetchAlbums} onPlay={playSong} currentSong={currentSong} liked={liked} onLike={toggleLike} />}
+          {view === 'songs'   && <SongsView songs={songs} onRefresh={fetchSongs} onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying} />}
+          {view === 'albums'  && <AlbumsView albums={albums} songs={songs} isApproved={isApproved} onRefresh={fetchAlbums} onPlay={playSong} currentSong={currentSong} isPlaying={isPlaying} liked={liked} onLike={toggleLike} />}
           {view === 'profile' && <ArtistProfileView user={user} onLogout={logout} onProfileUpdate={handleProfileUpdate} />}
         </div>
       </div>
@@ -267,6 +274,8 @@ export default function ArtistDashboard() {
       {currentSong && (
         <PlayerBar
           song={currentSong}
+          playing={isPlaying}
+          setPlaying={setIsPlaying}
           songs={currentQueue.length ? currentQueue : songs}
           onChangeSong={s => playSong(s, currentQueue)}
           onClose={() => setCurrentSong(null)}
@@ -279,7 +288,7 @@ export default function ArtistDashboard() {
 }
 
 /* ─── OVERVIEW ─── */
-function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, isIncomplete, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong }) {
+function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, isIncomplete, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
   const approved  = songs.filter(s => s.status === 'approved').length
   const pending   = songs.filter(s => s.status === 'pending').length
   const plays     = songs.reduce((a,s) => a + (s.plays||0), 0)
@@ -359,7 +368,7 @@ function OverviewView({ user, songs, albums, isApproved, isPending, isRejected, 
               <div className="section-header"><span className="section-title">🎵 Preview Your Music</span></div>
               <div className="songs-grid">
                 {playableSongs.map(s => (
-                  <SongCard key={s.id} song={s} onPlay={() => onPlay(s, playableSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />
+                  <SongCard key={s.id} song={s} onPlay={() => onPlay(s, playableSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} />
                 ))}
               </div>
             </div>
@@ -588,7 +597,7 @@ function UploadView({ isApproved, isPending, onDone }) {
 }
 
 /* ─── MY SONGS ─── */
-function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
+function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong, isPlaying }) {
   const cUrl = p => p ? `${BASE}/uploads/covers/${p}` : null
   const approvedSongs = songs.filter(s => s.status === 'approved')
 
@@ -628,9 +637,9 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
       })
       const data = await res.json().catch(() => ({}))
       if (res.ok) {
-        setMsg({ type:'success', text:'Song updated!' })
+        setMsg({ type:'success', text:'Changes saved! Awaiting admin re-approval.' })
         onRefresh()
-        setTimeout(() => setMode('list'), 1500)
+        setTimeout(() => setMode('list'), 2000)
       } else {
         setMsg({ type:'error', text: data.message || 'Update failed.' })
       }
@@ -649,6 +658,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       })
       if (res.ok) {
+        alert("Deletion request submitted. An admin will review and process the removal shortly.")
         onRefresh()
       } else {
         const data = await res.json()
@@ -754,14 +764,16 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
                   <td style={{ color:'var(--text-primary)', fontWeight:500 }}>{s.title}</td>
                   <td>{s.genre||'—'}</td>
                   <td>{s.plays||0}</td>
-                  <td><span className={`badge badge-${s.status}`}>{s.status}</span></td>
+                  <td><span className={`badge badge-${s.status}`}>
+                    {s.status === 'delete_requested' ? 'pending deletion' : s.status}
+                  </span></td>
                   <td>{new Date(s.createdAt).toLocaleDateString()}</td>
                   <td>
                     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       {s.status === 'approved' && (
                         <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12, color: currentSong?.id === s.id ? '#e74c3c' : undefined, borderColor: currentSong?.id === s.id ? 'rgba(231,76,60,0.4)' : undefined }}
                           onClick={() => onPlay(s, approvedSongs)}>
-                          {currentSong?.id === s.id ? '⏸ Playing' : '▶ Play'}
+                          {currentSong?.id === s.id ? (isPlaying ? '⏸ Playing' : '▶ Paused') : '▶ Play'}
                         </button>
                       )}
                       <button className="btn btn-ghost" style={{ padding:'5px 12px', fontSize:12 }} onClick={() => startEdit(s)}>
@@ -783,7 +795,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
           <div className="section-header"><span className="section-title">▶ Play Your Approved Songs</span></div>
           <div className="songs-grid">
             {approvedSongs.map(s => (
-              <SongCard key={s.id} song={s} onPlay={() => onPlay(s, approvedSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id} />
+              <SongCard key={s.id} song={s} onPlay={() => onPlay(s, approvedSongs)} onLike={onLike} liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying} />
             ))}
           </div>
         </div>
@@ -795,7 +807,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong }) {
 /* ════════════════════════════════════════════════════════
    ALBUMS VIEW — Cinematic shelf + full-bleed manage
 ════════════════════════════════════════════════════════ */
-function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong, liked, onLike }) {
+function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong, isPlaying, liked, onLike }) {
   const [mode, setMode]                   = useState('shelf')   // shelf | create | manage
   const [selectedAlbumId, setSelectedAlbumId] = useState(null)
   const coverRef                          = useRef()
@@ -878,6 +890,8 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
     const trackIds   = (album.tracks||[]).map(t => t.songId || t.song?.id)
     const addable    = approvedSongs.filter(s => !trackIds.includes(s.id))
     const trackSongs = (album.tracks||[]).sort((a,b)=>a.trackNo-b.trackNo).map(t=>t.song).filter(Boolean)
+    const isThisAlbumActive  = trackSongs.some(s => s.id === currentSong?.id)
+    const isThisAlbumPlaying = isPlaying && isThisAlbumActive
 
     return (
       <div className="album-manage-stage">
@@ -916,8 +930,8 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
                 {album.description && <span style={{ color:'rgba(255,255,255,0.5)', fontSize:13 }}>{album.description}</span>}
               </div>
               {trackSongs.length > 0 && (
-                <button className="btn btn-red" style={{ marginTop:8, alignSelf:'flex-start' }} onClick={() => onPlay(trackSongs[0], trackSongs)}>
-                  ▶ Play Album
+                <button className="btn btn-red" style={{ marginTop:8, alignSelf:'flex-start' }} onClick={() => onPlay(isThisAlbumActive ? currentSong : trackSongs[0], trackSongs)}>
+                  {isThisAlbumPlaying ? '⏸ Pause Album' : '▶ Play Album'}
                 </button>
               )}
             </div>
@@ -940,13 +954,14 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
                 <div className="album-tracklist">
                   {(album.tracks||[]).sort((a,b)=>a.trackNo-b.trackNo).map((t, i) => {
                     const s = t.song; if (!s) return null
-                    const isPlaying = currentSong?.id === s.id
-                    const sCover = s.coverPath ? `${BASE}/uploads/covers/${s.coverPath}` : null
-                    return (
-                      <div key={t.id||t.songId}
-                        className={`album-track-row ${isPlaying ? 'playing' : ''}`}
-                        onClick={() => onPlay(s, trackSongs)}>
-                        <div className="album-track-num">{isPlaying ? '▶' : i+1}</div>
+                      const isThisTrackActive = currentSong?.id === s.id
+                      const isThisTrackPlaying = isThisTrackActive && isPlaying
+                      const sCover = s.coverPath ? `${BASE}/uploads/covers/${s.coverPath}` : null
+                      return (
+                        <div key={t.id||t.songId}
+                          className={`album-track-row ${isThisTrackActive ? 'playing' : ''}`}
+                          onClick={() => onPlay(s, trackSongs)}>
+                          <div className="album-track-num">{isThisTrackPlaying ? '⏸' : (isThisTrackActive ? '▶' : i+1)}</div>
                         <div className="album-track-cover" style={{ backgroundImage: sCover ? `url(${sCover})` : undefined }}>
                           {!sCover && <span style={{ opacity:0.3, fontSize:14 }}>♪</span>}
                         </div>
@@ -1449,9 +1464,8 @@ function ArtistProfileView({ user, onLogout, onProfileUpdate }) {
 }
 
 /* ─── PLAYER BAR ─── */
-function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
+function PlayerBar({ song, songs, playing, setPlaying, onChangeSong, onClose, liked, onLike }) {
   const audioRef                = useRef(null)
-  const [playing, setPlaying]   = useState(false)
   const [current, setCurrent]   = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume]     = useState(0.8)
@@ -1459,10 +1473,13 @@ function PlayerBar({ song, songs, onChangeSong, onClose, liked, onLike }) {
   const idx = songs.findIndex(s => s.id === song.id)
 
   useEffect(() => {
-    if (!audioRef.current) return
-    audioRef.current.load()
-    audioRef.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false))
-  }, [song.id])
+    if (!audioRef.current || !song) return
+    if (playing) {
+      audioRef.current.play().catch(() => setPlaying(false))
+    } else {
+      audioRef.current.pause()
+    }
+  }, [song.id, playing, setPlaying])
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = muted ? 0 : volume

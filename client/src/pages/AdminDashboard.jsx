@@ -64,12 +64,22 @@ export default function AdminDashboard() {
     } catch {}
   }
 
-  async function songAction(id, action) {
+  async function songAction(id, action, isDeleteRequest = false) {
+    let url = `${BASE}/api/admin/song/${id}/${action}`
+    let method = 'POST'
+
+    if (isDeleteRequest) {
+      if (action === 'approve') {
+        url = `${BASE}/api/admin/song/${id}` // Permanent delete
+        method = 'DELETE'
+      } else {
+        url = `${BASE}/api/admin/song/${id}/reject-delete` // Keep the song
+      }
+    }
+
     try {
-      const r = await fetch(`${BASE}/api/admin/song/${id}/${action}`, {
-        method: 'POST', headers: hdr()
-      })
-      if (r.ok) { flash(`Song ${action}d.`); fetchSongs(); fetchStats() }
+      const r = await fetch(url, { method, headers: hdr() })
+      if (r.ok) { flash(isDeleteRequest && action === 'approve' ? 'Song deleted permanently.' : `Song ${action}d.`); fetchSongs(); fetchStats() }
     } catch {}
   }
 
@@ -392,11 +402,12 @@ function ApplicationsView({ apps, onAction, selected, onSelect }) {
 
 /* ─── SONG REVIEWS ─── */
 function SongReviewsView({ songs, onAction }) {
-  const [playing, setPlaying] = useState(null)
-
   return (
     <div className="card fade-up">
-      <div className="card-title">♪ Songs Awaiting Review</div>
+      <div className="card-title">♪ Song Reviews & Deletion Requests</div>
+      <p style={{ fontSize:12, color:'var(--text-muted)', marginBottom:16 }}>
+        Review new uploads or process deletion requests from artists.
+      </p>
       {songs.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon">✓</div>
@@ -436,8 +447,22 @@ function SongReviewsView({ songs, onAction }) {
 
               {/* Actions */}
               <div style={{ display:'flex', gap:8, flexShrink:0 }}>
-                <button className="btn btn-approve" onClick={() => onAction(s.id, 'approve')}>✓ Publish</button>
-                <button className="btn btn-reject"  onClick={() => onAction(s.id, 'reject')}>✗ Reject</button>
+                {s.status === 'delete_requested' ? (
+                  <>
+                    <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
+                      <span className="badge badge-rejected" style={{ fontSize:9, padding:'2px 6px' }}>Deletion Requested</span>
+                      <div style={{ display:'flex', gap:6 }}>
+                        <button className="btn btn-reject" onClick={() => onAction(s.id, 'approve', true)} title="Permanently delete this song">✓ Confirm Delete</button>
+                        <button className="btn btn-ghost" style={{ padding:'6px 14px', fontSize:12 }} onClick={() => onAction(s.id, 'reject', true)} title="Keep this song online">✗ Keep Song</button>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn btn-approve" onClick={() => onAction(s.id, 'approve')}>✓ Publish</button>
+                    <button className="btn btn-reject"  onClick={() => onAction(s.id, 'reject')}>✗ Reject</button>
+                  </>
+                )}
               </div>
             </div>
           ))}

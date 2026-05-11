@@ -351,6 +351,7 @@ body {
 .badge-admin    { background: rgba(100,180,255,0.12); color: #66b3ff; border: 1px solid rgba(100,180,255,0.25); }
 .badge-artist   { background: rgba(255,165,0,0.12);  color: #ffaa44; border: 1px solid rgba(255,165,0,0.25); }
 .badge-user     { background: rgba(231,76,60,0.12);  color: #ff6b6b; border: 1px solid rgba(231,76,60,0.25); }
+.badge-delete_requested { background: rgba(255, 68, 68, 0.12); color: #ff4444; border: 1px solid rgba(255, 68, 68, 0.25); }
 .badge-active   { background: rgba(80,200,120,0.12); color: #4cca7a; border: 1px solid rgba(80,200,120,0.25); }
 .badge-dot      { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge-elite    { background: rgba(255,204,68,0.15); color: #ffcc44; border: 1px solid rgba(255,204,68,0.35); letter-spacing: 1px; }
@@ -1216,16 +1217,32 @@ body {
 }
 
 .fs-like-btn {
-  font-size: 22px;
   background: none;
   border: none;
-  color: rgba(255,255,255,0.3);
+  color: rgba(255,255,255,0.35);
   cursor: pointer;
-  transition: all 0.2s;
-  line-height: 1;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.fs-like-btn:hover { transform: scale(1.2); color: #ff6b6b; }
-.fs-like-btn.liked { color: #ff6b6b; }
+.fs-like-btn:hover {
+  color: #fff;
+  transform: scale(1.15);
+}
+.fs-like-btn.liked {
+  color: #ff6b6b;
+  filter: drop-shadow(0 0 8px rgba(231,76,60,0.4));
+}
+.fs-like-btn.liked:hover {
+  transform: scale(1.1) rotate(-5deg);
+}
+.fs-like-btn svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.5;
+}
 
 .fs-elite-tag {
   font-size: 11px;
@@ -1243,28 +1260,52 @@ body {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .fs-slider {
   width: 100%;
   -webkit-appearance: none;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255,255,255,0.15);
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.1);
   outline: none;
   cursor: pointer;
+  transition: background 0.2s;
 }
+
+.fs-slider:hover {
+  background: rgba(255,255,255,0.15);
+}
+
 .fs-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px; height: 14px;
+  width: 16px; 
+  height: 16px;
   border-radius: 50%;
   background: #fff;
   cursor: pointer;
-  box-shadow: 0 0 6px rgba(255,255,255,0.4);
-  transition: transform 0.15s;
+  box-shadow: 0 0 10px rgba(0,0,0,0.5);
+  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  border: 2px solid rgba(255,255,255,0.1);
 }
-.fs-slider:hover::-webkit-slider-thumb { transform: scale(1.3); }
+
+.fs-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.25);
+  box-shadow: 0 0 15px rgba(255,255,255,0.4);
+}
+
+/* Elite Slider Styling */
+.is-premium .fs-slider::-webkit-slider-thumb {
+  background: #ffcc44;
+  border-color: rgba(255,204,68,0.2);
+  box-shadow: 0 0 12px rgba(212,160,23,0.4);
+}
+
+.is-premium .fs-slider:hover::-webkit-slider-thumb {
+  background: #ffcc44;
+  box-shadow: 0 0 20px rgba(255,204,68,0.6);
+}
 
 .fs-times {
   display: flex;
@@ -2462,6 +2503,7 @@ body {
   gap: 18px;
 }
 
+<<<<<<< Updated upstream
 /* ═══════════════════════════════════════════════════════════════
    BROWSE — ALBUMS (horizontal scroll)
 ═══════════════════════════════════════════════════════════════ */
@@ -2589,4 +2631,39 @@ body {
 @media (max-width: 640px) {
   .browse-album-card { width: 158px; }
   .browse-album-info { padding: 10px; gap: 8px; }
+=======
+/* ─── FULLSCREEN PLAYER RESPONSIVENESS ─── */
+@media (max-width: 860px) {
+  .fs-modal {
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 24px;
+    gap: 32px;
+    overflow-y: auto;
+  }
+  .fs-left {
+    width: 100%;
+  }
+  .fs-right {
+    width: 100%;
+    height: auto;
+    min-height: 300px;
+    flex: none;
+  }
+  .fs-lyrics-panel {
+    height: auto;
+  }
+  .fs-lyrics-scroll {
+    mask-image: none;
+    -webkit-mask-image: none;
+    overflow: visible;
+  }
+  .fs-lyric-line {
+    font-size: 18px;
+    text-align: center;
+  }
+  .lyric-line-active {
+    font-size: 22px;
+  }
+>>>>>>> Stashed changes
 }

@@ -41,7 +41,11 @@ router.get("/my", async (req, res) => {
       where: { artistId: req.user.id },
       include: [{
         model: AlbumSong, as: "tracks",
-        include: [{ model: Song, as: "song", attributes: ["id","title","genre","coverPath","plays","status"] }],
+        include: [{
+          model: Song, as: "song",
+          attributes: ["id","title","genre","coverPath","filePath","plays","status"],
+          include: [{ model: User, as: "artist", attributes: ["username"] }]
+        }],
         order: [["trackNo","ASC"]],
       }],
       order: [["createdAt","DESC"]],
@@ -63,7 +67,11 @@ router.get("/published", async (req, res) => {
         { model: User, as: "artist", attributes: ["username"] },
         {
           model: AlbumSong, as: "tracks",
-          include: [{ model: Song, as: "song", attributes: ["id","title","genre","coverPath","filePath","plays","status"] }],
+          include: [{
+            model: Song, as: "song",
+            attributes: ["id","title","genre","coverPath","filePath","plays","status"],
+            include: [{ model: User, as: "artist", attributes: ["username"] }]
+          }],
           order: [["trackNo","ASC"]],
         },
       ],
@@ -84,7 +92,10 @@ router.get("/:id", async (req, res) => {
         { model: User, as: "artist", attributes: ["username"] },
         {
           model: AlbumSong, as: "tracks",
-          include: [{ model: Song, as: "song" }],
+          include: [{
+            model: Song, as: "song",
+            include: [{ model: User, as: "artist", attributes: ["username"] }]
+          }],
           order: [["trackNo","ASC"]],
         },
       ],

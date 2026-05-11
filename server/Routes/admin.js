@@ -44,8 +44,9 @@ router.get("/stats", async (req, res) => {
     const totalSongs   = await Song.count({ where: { status: "approved" } });
     const pendingApps  = await ArtistApplication.count({ where: { status: "pending" } });
     const pendingSongs = await Song.count({ where: { status: "pending" } });
+    const deleteRequests = await Song.count({ where: { status: "delete_requested" } });
 
-    res.json({ users: totalUsers, artists: totalArtists, songs: totalSongs, pendingApps, pendingSongs });
+    res.json({ users: totalUsers, artists: totalArtists, songs: totalSongs, pendingApps, pendingSongs, deleteRequests });
   } catch (err) {
     console.error("Admin /stats error:", err.message);
     res.status(500).json({ message: "Server error." });
@@ -103,8 +104,9 @@ router.post("/applications/:id/reject", async (req, res) => {
 // ─── LIST PENDING SONGS ───────────────────────────────────────
 router.get("/pending-songs", async (req, res) => {
   try {
+    const { Op } = require("sequelize");
     const songs = await Song.findAll({
-      where: { status: "pending" },
+      where: { status: { [Op.or]: ["pending", "delete_requested"] } },
       include: [{ model: User, as: "artist", attributes: ["username"] }],
       order: [["createdAt", "ASC"]],
     });
@@ -128,15 +130,32 @@ router.post("/song/:id/approve", async (req, res) => {
   }
 });
 
-// ─── REJECT SONG ──────────────────────────────────────────────
-router.post("/song/:id/reject", async (req, res) => {
+// ─── LIST DELETE REQUESTS ────────────────────────────────────
+router.get("/delete-requests", async (req, res) => {
+  try {
+    const songs = await Song.findAll({
+      where: { status: "delete_requested" },
+      include: [{ model: User, as: "artist", attributes: ["username"] }],
+      order: [["updatedAt", "ASC"]],
+    });
+    res.json(songs);
+  } catch (err) {
+    console.error("Admin /delete-requests error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── REJECT DELETE REQUEST (Keep the song) ────────────────────
+router.post("/song/:id/reject-delete", async (req, res) => {
   try {
     const song = await Song.findByPk(req.params.id);
     if (!song) return res.status(404).json({ message: "Song not found." });
-    await song.update({ status: "rejected", adminNote: req.body.note || null });
-    res.json({ message: "Song rejected." });
+    
+    // Set back to approved or pending depending on preference, usually approved
+    await song.update({ status: "approved", adminNote: req.body.note || "Deletion request rejected." });
+    res.json({ message: "Deletion request rejected. Song is now active." });
   } catch (err) {
-    console.error("Admin reject song error:", err.message);
+    console.error("Admin reject delete error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
 });

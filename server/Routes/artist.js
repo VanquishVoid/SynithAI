@@ -208,8 +208,9 @@ router.put("/song/:id", upload.single("cover"), async (req, res) => {
       song.coverPath = req.file.filename;
     }
 
+    song.status = "pending"; // Revert to pending for re-approval
     await song.save();
-    res.json({ message: "Song updated successfully.", song });
+    res.json({ message: "Song updated. It will go back to pending for admin review.", song });
   } catch (err) {
     if (req.file) fs.unlinkSync(req.file.path);
     console.error("Artist /song/:id edit error:", err.message);
@@ -223,24 +224,13 @@ router.delete("/song/:id", async (req, res) => {
     const song = await Song.findOne({ where: { id: req.params.id, artistId: req.user.id } });
     if (!song) return res.status(404).json({ message: "Song not found or unauthorized." });
 
-    // Clean up related records
-    await AlbumSong.destroy({ where: { songId: song.id } });
-    await PlaylistSong.destroy({ where: { songId: song.id } });
+    // Instead of deleting, mark it for deletion approval
+    song.status = "delete_requested";
+    await song.save();
 
-    // Clean up physical files
-    if (song.filePath) {
-      const audioPath = path.join(__dirname, "..", "uploads", "songs", song.filePath);
-      if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
-    }
-    if (song.coverPath) {
-      const coverPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
-      if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
-    }
-
-    await song.destroy();
-    res.json({ message: "Song deleted." });
+    res.json({ message: "Deletion requested. An admin will review and process the removal shortly." });
   } catch (err) {
-    console.error("Artist /song/:id delete error:", err.message);
+    console.error("Artist /song/:id delete request error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
 });
