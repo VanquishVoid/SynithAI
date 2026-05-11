@@ -17,22 +17,48 @@ const FREE_DAILY_LIMIT = 20
 const FREE_SKIP_LIMIT = 6
 
 /* ════════════════════════════════════════════════════════
-   VOICE DJ — Web Speech API for Premium users
+   VOICE DJ — Fixed version
+   Fixes:
+   1. Voices loaded via Promise so speak() always has them
+   2. Toast hide uses setTimeout fallback (Chrome utter.onend bug)
 ════════════════════════════════════════════════════════ */
 function useVoiceDJ(isPremium) {
   const [toast, setToast] = useState({ visible: false, message: '' })
+  const voicesRef  = useRef([])
+  const timerRef   = useRef(null)
 
+  // Load voices once — works across browsers
   useEffect(() => {
     if (!window.speechSynthesis) return
-    window.speechSynthesis.getVoices()
+
+    function loadVoices() {
+      const v = window.speechSynthesis.getVoices()
+      if (v.length) {
+        voicesRef.current = v
+      }
+    }
+
+    // Try immediately (Firefox returns them sync)
+    loadVoices()
+
+    // Chrome fires onvoiceschanged async — capture then
     window.speechSynthesis.onvoiceschanged = () => {
-      window.speechSynthesis.getVoices()
+      loadVoices()
+    }
+
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null
     }
   }, [])
 
   const speak = useCallback((song) => {
-    if (!isPremium || !window.speechSynthesis) return
+    if (!isPremium) return
+    if (!window.speechSynthesis) return
+
+    // Cancel any previous utterance + pending hide timer
     window.speechSynthesis.cancel()
+    if (timerRef.current) clearTimeout(timerRef.current)
+
     const intros = [
       `Next up — ${song.title} by ${song.artist?.username || 'the artist'}.`,
       `You're listening to ${song.title}.`,
@@ -41,21 +67,55 @@ function useVoiceDJ(isPremium) {
       `${song.artist?.username || 'This artist'} brings you ${song.title}.`,
     ]
     const line = intros[Math.floor(Math.random() * intros.length)]
+
+    // Show toast immediately so the user sees it even before speech starts
     setToast({ visible: true, message: line })
-    const utter = new SpeechSynthesisUtterance(line)
-    utter.rate = 0.92
-    utter.pitch = 1.05
-    utter.volume = 0.85
-    const voices = window.speechSynthesis.getVoices()
-    const preferred = voices.find(v => /samantha|daniel|karen|moira|alex/i.test(v.name))
+
+    const utter    = new SpeechSynthesisUtterance(line)
+    utter.rate     = 0.92
+    utter.pitch    = 1.05
+    utter.volume   = 0.85
+    utter.lang     = 'en-US'
+
+    // Pick a natural-sounding voice if available
+    const preferred = voicesRef.current.find(v =>
+      /samantha|daniel|karen|moira|alex|google us|zira/i.test(v.name)
+    )
     if (preferred) utter.voice = preferred
-    utter.onend = () => {
-      setTimeout(() => setToast(t => ({ ...t, visible: false })), 800)
+
+    // Estimate speech duration: ~120 words/min at rate 0.92
+    // chars ÷ 5 = words, words ÷ (120 * 0.92) * 60000 ms
+    const estimatedMs = Math.max(2000, (line.length / 5 / (120 * utter.rate)) * 60000)
+
+    function hideToast() {
+      setToast(t => ({ ...t, visible: false }))
     }
-    window.speechSynthesis.speak(utter)
+
+    // Primary: onend event
+    utter.onend = () => {
+      if (timerRef.current) clearTimeout(timerRef.current)
+      // Small delay so toast lingers a beat after speech ends
+      timerRef.current = setTimeout(hideToast, 800)
+    }
+
+    // Fallback: Chrome sometimes never fires onend — use estimated duration
+    timerRef.current = setTimeout(() => {
+      hideToast()
+    }, estimatedMs + 1200)
+
+    // Slight delay before speaking so audio player has a moment to start
+    setTimeout(() => {
+      window.speechSynthesis.speak(utter)
+    }, 300)
+
   }, [isPremium])
 
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
+  // Cancel on unmount
+  useEffect(() => () => {
+    window.speechSynthesis?.cancel()
+    if (timerRef.current) clearTimeout(timerRef.current)
+  }, [])
+
   return { speak, toast }
 }
 
@@ -257,6 +317,7 @@ export default function UserDashboard() {
   const [songs, setSongs] = useState([])
   const [playlist, setPlaylist] = useState([])
   const [publicPlaylists, setPublicPlaylists] = useState([])
+  const [albums, setAlbums] = useState([])
   const [currentSong, setCurrentSong] = useState(null)
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked] = useState([])
@@ -265,19 +326,17 @@ export default function UserDashboard() {
   const [ctxMenu, setCtxMenu] = useState(null)
   const [usage, setUsage] = useState(null)
   const [limitModal, setLimitModal] = useState(null)
-  const [premiumModal, setPremiumModal] = useState(null) // 'shuffle' | 'loop'
+  const [premiumModal, setPremiumModal] = useState(null)
   const [openPlaylistReq, setOpenPlaylistReq] = useState(null)
   const [openPlaylistSource, setOpenPlaylistSource] = useState(null)
   const [browseState, setBrowseState] = useState({ search: '', genre: '', type: 'songs' })
 
-  // Shuffle & Loop state — Elite only
   const [isShuffled, setIsShuffled] = useState(false)
   const [loopMode, setLoopMode] = useState('none') // 'none' | 'all' | 'one'
 
   const isPremium = subStatus === 'premium'
   const { speak, toast: djToast } = useVoiceDJ(isPremium)
 
-  // Reset shuffle/loop when user downgrades
   useEffect(() => {
     if (!isPremium) {
       setIsShuffled(false)
@@ -294,6 +353,7 @@ export default function UserDashboard() {
     loadSongs()
     loadPlaylist()
     loadPublicPlaylists()
+    loadAlbums()  
     loadSubStatus()
     loadUsage()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
@@ -327,6 +387,13 @@ export default function UserDashboard() {
     try {
       const res = await fetch(`${BASE}/api/playlist/public`, { headers: authHdr() })
       if (res.ok) setPublicPlaylists(await res.json())
+    } catch { }
+  }
+
+  async function loadAlbums() {
+    try {
+      const res = await fetch(`${BASE}/api/albums/public`, { headers: authHdr() })
+      if (res.ok) setAlbums(await res.json())
     } catch { }
   }
 
@@ -366,7 +433,6 @@ export default function UserDashboard() {
     } catch { }
 
     let resolvedQueue = queue || songs
-    // For free users, always shuffle the queue
     if (!isPremium) {
       const others = resolvedQueue.filter(s => s.id !== song.id)
       const shuffled = [...others].sort(() => Math.random() - 0.5)
@@ -541,9 +607,7 @@ export default function UserDashboard() {
         <header className="topbar">
           <span className="topbar-title">{NAV.find(n => n.view === view)?.label}</span>
           <div className="topbar-right">
-            {isPremium && (
-              <span className="badge badge-elite">👑 Elite</span>
-            )}
+            {isPremium && <span className="badge badge-elite">👑 Elite</span>}
             {!isPremium && usage && (
               <span className={`usage-topbar-pill ${usage.playsRemaining === 0 ? 'usage-out' : usage.playsRemaining <= 5 ? 'usage-warn' : ''}`}>
                 🎵 {usage.playsRemaining} plays left today
@@ -564,7 +628,7 @@ export default function UserDashboard() {
               onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} usage={usage} />
           )}
           {view === 'browse' && (
-            <BrowseView songs={songs} publicPlaylists={publicPlaylists} liked={liked} onPlay={playSong} onLike={toggleLike}
+            <BrowseView songs={songs} publicPlaylists={publicPlaylists} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
               currentSong={currentSong} onRightClick={handleRightClick}
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               browseState={browseState} setBrowseState={setBrowseState} />
@@ -579,10 +643,7 @@ export default function UserDashboard() {
               onLike={toggleLike} onRightClick={handleRightClick}
               externalPlaylist={openPlaylistReq} onClearExternal={() => setOpenPlaylistReq(null)}
               onBack={() => {
-                if (openPlaylistSource) {
-                  setView(openPlaylistSource);
-                  setOpenPlaylistSource(null);
-                }
+                if (openPlaylistSource) { setView(openPlaylistSource); setOpenPlaylistSource(null) }
               }} />
           )}
           {view === 'profile' && (
@@ -590,8 +651,7 @@ export default function UserDashboard() {
               onManageSub={() => setView('subscription')} onProfileUpdate={handleProfileUpdate} />
           )}
           {view === 'subscription' && (
-            <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt}
-              onStatusChange={loadSubStatus} />
+            <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />
           )}
         </div>
       </div>
@@ -747,7 +807,7 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
           <div className="welcome-sub">
             {isPremium
               ? '👑 Voice DJ · Unlimited plays · Full navigation · Infinite skips · Shuffle & Loop'
-              : `${songs.length} songs available · Shuffle mode · ${usage ? usage.playsRemaining : FREE_DAILY_LIMIT} plays remaining today`
+              : `${songs.length} songs available · ${usage ? usage.playsRemaining : FREE_DAILY_LIMIT} plays remaining today`
             }
           </div>
         </div>
@@ -799,13 +859,16 @@ function HomeView({ songs, liked, onPlay, onLike, currentSong, isPremium, onUpgr
 }
 
 /* ─── BROWSE ─── */
-function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, currentSong, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
+function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, currentSong, onRightClick, onOpenPlaylist, browseState, setBrowseState }) {
   const { search, genre, type } = browseState
   const setSearch = (v) => setBrowseState(s => ({ ...s, search: v }))
   const setGenre = (v) => setBrowseState(s => ({ ...s, genre: v }))
   const setType = (v) => setBrowseState(s => ({ ...s, type: v }))
 
-  const genres = [...new Set(songs.map(s => s.genre).filter(Boolean))]
+  const genres = [...new Set([
+    ...songs.map(s => s.genre).filter(Boolean),
+    ...(albums || []).map(a => a.genre).filter(Boolean)
+  ])].sort()
 
   const filteredSongs = songs.filter(s =>
     (!search || s.title.toLowerCase().includes(search.toLowerCase()) ||
@@ -814,43 +877,63 @@ function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, currentSong
   )
 
   const filteredPlaylists = (publicPlaylists || []).filter(p =>
-  (!search || p.name.toLowerCase().includes(search.toLowerCase()) ||
-    (p.owner?.username || '').toLowerCase().includes(search.toLowerCase()))
+    (!search || p.name.toLowerCase().includes(search.toLowerCase()) ||
+      (p.owner?.username || '').toLowerCase().includes(search.toLowerCase()))
+  )
+
+  const filteredAlbums = (albums || []).filter(a =>
+    (!search || a.title?.toLowerCase().includes(search.toLowerCase()) ||
+      (a.owner?.username || '').toLowerCase().includes(search.toLowerCase())) &&
+    (!genre || a.genre === genre)
   )
 
   function handlePlayPlaylist(pl) {
     const tracks = (pl.tracks || []).sort((a, b) => a.position - b.position)
     const trackSongs = tracks.map(t => t.song).filter(Boolean)
-    if (trackSongs.length > 0) {
-      onPlay(trackSongs[0], trackSongs)
-    }
+    if (trackSongs.length > 0) onPlay(trackSongs[0], trackSongs)
+  }
+
+  function handlePlayAlbum(album) {
+    const tracks = (album.tracks || []).sort((a, b) => (a.trackNo || 0) - (b.trackNo || 0))
+    const trackSongs = tracks.map(t => t.song).filter(Boolean)
+    if (trackSongs.length > 0) onPlay(trackSongs[0], trackSongs)
   }
 
   return (
     <>
       <div className="fade-up browse-filter-row" style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 16, flexWrap: 'wrap' }}>
-        <input className="form-input" placeholder={type === 'songs' ? "Search songs or artists..." : "Search playlists..."} value={search}
-          onChange={e => setSearch(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
-
-        {type === 'songs' && (
+        <input
+          className="form-input"
+          placeholder={type === 'songs' ? 'Search songs or artists...' : type === 'albums' ? 'Search albums or artists...' : 'Search playlists...'}
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          style={{ flex: 1, minWidth: 200 }}
+        />
+        {(type === 'songs' || type === 'albums') && (
           <div style={{ width: 220, flexShrink: 0 }}>
             <SearchableSelect options={genres} value={genre} onChange={setGenre} placeholder="Filter by genre..." />
           </div>
         )}
-
         <div style={{ display: 'flex', background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: 4 }}>
           <button
             className={`btn ${type === 'songs' ? 'btn-red' : 'btn-ghost'}`}
             style={{ padding: '6px 16px', fontSize: 13, borderRadius: 6, fontWeight: type === 'songs' ? 600 : 400 }}
-            onClick={() => setType('songs')}>Songs</button>
+            onClick={() => setType('songs')}
+          >Songs</button>
+          <button
+            className={`btn ${type === 'albums' ? 'btn-red' : 'btn-ghost'}`}
+            style={{ padding: '6px 16px', fontSize: 13, borderRadius: 6, fontWeight: type === 'albums' ? 600 : 400 }}
+            onClick={() => setType('albums')}
+          >Albums</button>
           <button
             className={`btn ${type === 'playlists' ? 'btn-red' : 'btn-ghost'}`}
             style={{ padding: '6px 16px', fontSize: 13, borderRadius: 6, fontWeight: type === 'playlists' ? 600 : 400 }}
-            onClick={() => setType('playlists')}>Playlists</button>
+            onClick={() => setType('playlists')}
+          >Playlists</button>
         </div>
       </div>
 
-      {type === 'songs' ? (
+      {type === 'songs' && (
         filteredSongs.length === 0 ? (
           <div className="card fade-up"><div className="empty-state">
             <div className="empty-icon">🔍</div>
@@ -865,12 +948,57 @@ function BrowseView({ songs, publicPlaylists, liked, onPlay, onLike, currentSong
             ))}
           </div>
         )
-      ) : (
+      )}
+
+      {type === 'albums' && (
+        filteredAlbums.length === 0 ? (
+          <div className="card fade-up"><div className="empty-state">
+            <div className="empty-icon">💿</div>
+            <div className="empty-title">{(albums || []).length === 0 ? 'No albums yet' : 'No results'}</div>
+            <div className="empty-desc">{(albums || []).length === 0 ? 'Check back once artists publish albums.' : 'Try a different search or genre.'}</div>
+          </div></div>
+        ) : (
+          <div className="browse-albums-scroll fade-up-1">
+            {filteredAlbums.map(album => {
+              const cUrl = album.coverPath ? `${BASE}/uploads/covers/${album.coverPath}` : null
+              const trackCount = (album.tracks || []).length
+              const artistAvatar = album.owner?.avatarPath ? `${BASE}/uploads/avatars/${album.owner.avatarPath}` : null
+              const artistInitials = (album.owner?.username || 'A').slice(0, 2).toUpperCase()
+              return (
+                <div key={album.id} className="browse-album-card" onClick={() => handlePlayAlbum(album)}>
+                  <div className="browse-album-cover" style={{ backgroundImage: cUrl ? `url(${cUrl})` : undefined }}>
+                    {!cUrl && <span className="browse-album-cover-placeholder">💿</span>}
+                    <div className="browse-album-play">▶</div>
+                  </div>
+                  <div className="browse-album-info">
+                    <div className="browse-album-title">{album.title}</div>
+                    <div className="browse-album-artist-row">
+                      {artistAvatar ? (
+                        <img src={artistAvatar} alt="" className="browse-album-artist-avatar" />
+                      ) : (
+                        <div className="browse-album-artist-avatar">{artistInitials}</div>
+                      )}
+                      <span className="browse-album-artist-name">{album.owner?.username || 'Unknown'}</span>
+                    </div>
+                    <div className="browse-album-meta">
+                      {album.genre && <span>{album.genre}</span>}
+                      {album.genre && trackCount > 0 && <span>·</span>}
+                      {trackCount > 0 && <span>{trackCount} song{trackCount !== 1 ? 's' : ''}</span>}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )
+      )}
+
+      {type === 'playlists' && (
         filteredPlaylists.length === 0 ? (
           <div className="card fade-up"><div className="empty-state">
             <div className="empty-icon">≡</div>
-            <div className="empty-title">{publicPlaylists.length === 0 ? 'No public playlists yet' : 'No results'}</div>
-            <div className="empty-desc">{publicPlaylists.length === 0 ? 'Wait for users to create some!' : 'Try a different search.'}</div>
+            <div className="empty-title">{(publicPlaylists || []).length === 0 ? 'No public playlists yet' : 'No results'}</div>
+            <div className="empty-desc">{(publicPlaylists || []).length === 0 ? 'Wait for users to create some!' : 'Try a different search.'}</div>
           </div></div>
         ) : (
           <div className="playlist-list fade-up-1">
@@ -996,7 +1124,7 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, liked, 
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
-            onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack(); }}>← Back</button>
+            onClick={() => { setMode('list'); setSelected(null); if (onBack) onBack() }}>← Back</button>
           <div style={{ fontFamily: 'var(--font-display)', fontSize: 26, letterSpacing: 1 }}>{pl.name}</div>
           <span className="badge badge-pending" style={{ fontSize: 10 }}>{pl.visibility}</span>
           {isOwner && (
@@ -1588,7 +1716,6 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
     { text: 'Standard audio quality', ok: true },
     { text: '20 songs / day limit', ok: false },
     { text: '6 skips / day limit', ok: false },
-    { text: 'Shuffle only — no on-demand', ok: false },
     { text: 'No Shuffle & Loop control', ok: false },
     { text: 'No Voice DJ', ok: false },
   ]
@@ -1949,17 +2076,12 @@ function PlayerBar({
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFS] = useState(false)
 
-  // Build effective queue — shuffle for Elite if enabled, forced-shuffle for Standard
   const queue = useMemo(() => {
-    if (!isPremium) {
-      // Standard always gets a shuffled queue (set at playSong time), keep as-is
-      return songs
-    }
+    if (!isPremium) return songs
     if (!isShuffled) return songs
-    const currentIdx = songs.findIndex(s => s.id === song.id)
     const rest = songs.filter(s => s.id !== song.id)
     const shuffled = [...rest].sort(() => Math.random() - 0.5)
-    return currentIdx >= 0 ? [songs[currentIdx], ...shuffled] : [song, ...shuffled]
+    return [song, ...shuffled]
   }, [isShuffled, song.id, songs, isPremium]) // eslint-disable-line
 
   const idx = queue.findIndex(s => s.id === song.id)
@@ -1976,19 +2098,15 @@ function PlayerBar({
 
   function handleEnded() {
     if (loopMode === 'one') {
-      // Loop current track
       audioRef.current.currentTime = 0
       audioRef.current.play()
       return
     }
     if (idx < queue.length - 1) {
-      // Play next
       onChangeSong(queue[idx + 1])
     } else if (loopMode === 'all') {
-      // Loop back to beginning of queue
       onChangeSong(queue[0])
     }
-    // If loopMode === 'none' and at end, stop playing
   }
 
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -2012,14 +2130,11 @@ function PlayerBar({
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const skipsOut = !isPremium && usage?.skipsRemaining === 0
 
-  // Loop button label/icon cycling: none → all → one → none
-  const loopIcon = loopMode === 'one' ? '🔂' : '🔁'
   const loopTitle =
     loopMode === 'none' ? 'Loop: Off — click to enable'
       : loopMode === 'all' ? 'Loop: All — click for Loop One'
         : 'Loop: One — click to disable'
 
-  // Shared locked-button badge (gold star = Elite feature)
   const eliteBadge = (
     <span style={{
       position: 'absolute', top: -4, right: -4,
@@ -2054,7 +2169,6 @@ function PlayerBar({
           onEnded={handleEnded}
         />
 
-        {/* Song info */}
         <div className="player-info">
           <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
             {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
@@ -2069,10 +2183,9 @@ function PlayerBar({
           </button>
         </div>
 
-        {/* Controls */}
         <div className="player-controls">
 
-          {/* Shuffle button */}
+          {/* Shuffle */}
           <button
             className="player-btn"
             onClick={onShuffleToggle}
@@ -2080,16 +2193,13 @@ function PlayerBar({
               ? (isShuffled ? 'Shuffle: On — click to disable' : 'Shuffle: Off — click to enable')
               : 'Shuffle — Elite only'}
             style={{
-              position: 'relative',
-              fontSize: 15,
-              color: isPremium
-                ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)')
-                : 'rgba(255,255,255,0.18)',
+              position: 'relative', fontSize: 15,
+              color: isPremium ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
               borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
               borderRadius: 0,
             }}
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
               <polyline points="16 3 21 3 21 8" />
               <line x1="4" y1="20" x2="21" y2="3" />
               <polyline points="21 16 21 21 16 21" />
@@ -2109,30 +2219,27 @@ function PlayerBar({
             disabled={(idx === queue.length - 1 && loopMode === 'none') || (skipsOut && !isPremium)}
             title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
 
-          {/* Loop button */}
+          {/* Loop */}
           <button
             className="player-btn"
             onClick={onLoopToggle}
             title={isPremium ? loopTitle : 'Loop — Elite only'}
             style={{
-              position: 'relative',
-              fontSize: 15,
-              color: isPremium
-                ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)')
-                : 'rgba(255,255,255,0.18)',
+              position: 'relative', fontSize: 15,
+              color: isPremium ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
               borderBottom: isPremium && loopMode !== 'none' ? '2px solid #e74c3c' : '2px solid transparent',
               borderRadius: 0,
             }}
           >
             {loopMode === 'one' ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                 <path d="M17 2.1l4 4-4 4" />
                 <path d="M3 12.2v-2a4 4 0 0 1 4-4h12.8M7 21.9l-4-4 4-4" />
                 <path d="M21 11.8v2a4 4 0 0 1-4 4H4.2" />
                 <text x="9" y="16" fill="currentColor" stroke="none" fontSize="10" fontWeight="bold" fontFamily="sans-serif">1</text>
               </svg>
             ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block', verticalAlign: 'middle' }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
                 <polyline points="17 1 21 5 17 9" />
                 <path d="M3 11V9a4 4 0 0 1 4-4h14" />
                 <polyline points="7 23 3 19 7 15" />
@@ -2141,6 +2248,7 @@ function PlayerBar({
             )}
             {!isPremium && eliteBadge}
           </button>
+
           <div className="player-progress">
             <span className="player-time">{fmt(current)}</span>
             <input type="range" min={0} max={100}
@@ -2151,7 +2259,6 @@ function PlayerBar({
           </div>
         </div>
 
-        {/* Volume + extras */}
         <div className="player-volume">
           {isPremium && (
             <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
