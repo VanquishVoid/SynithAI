@@ -21,7 +21,7 @@ module.exports = (sequelize) => {
       },
       notifications: {
         type: DataTypes.BOOLEAN,
-        defaultValue: false,
+        defaultValue: true,
         field: "notifications",
       },
     },

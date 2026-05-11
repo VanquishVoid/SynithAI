@@ -39,6 +39,8 @@ router.use(adminOnly);
 // ─── PLATFORM STATS ──────────────────────────────────────────
 router.get("/stats", async (req, res) => {
   try {
+    const { Op, fn, col } = require("sequelize");
+    
     const totalUsers   = await User.count();
     const totalArtists = await User.count({ where: { role: "artist", artistStatus: "approved" } });
     const totalSongs   = await Song.count({ where: { status: "approved" } });
@@ -46,7 +48,45 @@ router.get("/stats", async (req, res) => {
     const pendingSongs = await Song.count({ where: { status: "pending" } });
     const deleteRequests = await Song.count({ where: { status: "delete_requested" } });
 
-    res.json({ users: totalUsers, artists: totalArtists, songs: totalSongs, pendingApps, pendingSongs, deleteRequests });
+    // Subscription Stats
+    const totalSubscribers = await User.count({ where: { subscriptionStatus: { [Op.ne]: "free" } } });
+    const activePremium    = await User.count({ where: { subscriptionStatus: "premium" } });
+    const estimatedRevenue = activePremium * 9.99;
+
+    // Growth Data (last 6 months)
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 5);
+    sixMonthsAgo.setDate(1);
+
+    const growthRaw = await User.findAll({
+      attributes: [
+        [fn("DATE_TRUNC", "month", col("created_at")), "month"],
+        [fn("COUNT", col("id")), "count"]
+      ],
+      where: { createdAt: { [Op.gte]: sixMonthsAgo } },
+      group: [fn("DATE_TRUNC", "month", col("created_at"))],
+      order: [[fn("DATE_TRUNC", "month", col("created_at")), "ASC"]],
+      raw: true
+    });
+
+    // Format growth data for charts
+    const userGrowth = growthRaw.map(g => ({
+      month: new Date(g.month).toLocaleString("default", { month: "short" }),
+      count: parseInt(g.count)
+    }));
+
+    res.json({ 
+      users: totalUsers, 
+      artists: totalArtists, 
+      songs: totalSongs, 
+      pendingApps, 
+      pendingSongs, 
+      deleteRequests,
+      totalSubscribers,
+      activePremium,
+      revenue: estimatedRevenue,
+      userGrowth
+    });
   } catch (err) {
     console.error("Admin /stats error:", err.message);
     res.status(500).json({ message: "Server error." });

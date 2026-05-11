@@ -253,6 +253,7 @@ router.post("/:id/follow", async (req, res) => {
 
     const [follower, created] = await Follower.findOrCreate({
       where: { userId, artistId },
+      defaults: { notifications: true }
     });
 
     if (!created) {

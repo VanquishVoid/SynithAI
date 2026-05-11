@@ -647,7 +647,8 @@ export default function UserDashboard() {
         const data = await res.json()
         setIsFollowing(!isFollowing)
         if (!isFollowing) {
-          // If we just followed, we might want to default notifications to false or fetch it
+          // If we just followed, we default notifications to true
+          setNotificationsEnabled(true)
         } else {
           setNotificationsEnabled(false)
         }

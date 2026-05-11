@@ -4,6 +4,7 @@ import '../styles/Dashboard.css'
 
 const NAV = [
   { icon: '⊞', label: 'Overview',      view: 'overview'   },
+  { icon: '📈', label: 'Analytics',     view: 'analytics'  },
   { icon: '📋', label: 'Applications',  view: 'apps'       },
   { icon: '♪', label: 'Song Reviews', view: 'songs'      },
   { icon: '◉', label: 'All Users',     view: 'users'      },
@@ -142,6 +143,7 @@ export default function AdminDashboard() {
 
         <div className="dash-content">
           {view === 'overview' && <OverviewView stats={stats} applications={applications} pendingSongs={pendingSongs} onNav={setView} />}
+          {view === 'analytics' && <AnalyticsView stats={stats} />}
           {view === 'apps'     && <ApplicationsView apps={applications} onAction={appAction} selected={selectedApp} onSelect={setSelectedApp} />}
           {view === 'songs'    && <SongReviewsView songs={pendingSongs} onAction={songAction} />}
           {view === 'users'    && <AllUsersView users={allUsers} />}
@@ -400,76 +402,187 @@ function ApplicationsView({ apps, onAction, selected, onSelect }) {
   )
 }
 
-/* ─── SONG REVIEWS ─── */
+/* ─── SONG REVIEWS (REDESIGNED) ─── */
 function SongReviewsView({ songs, onAction }) {
   return (
-    <div className="card fade-up">
-      <div className="card-title">♪ Song Reviews & Deletion Requests</div>
-      <p style={{ fontSize:12, color:'var(--text-muted)', marginBottom:16 }}>
-        Review new uploads or process deletion requests from artists.
-      </p>
+    <div className="fade-up">
+      <div className="section-header">
+        <h2 className="section-title">♪ Song Reviews & Deletion Requests</h2>
+        <div className="badge badge-pending">{songs.length} Pending</div>
+      </div>
+      
       {songs.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">✓</div>
-          <div className="empty-title">No songs pending</div>
-          <div className="empty-desc">All submitted songs have been reviewed.</div>
+        <div className="card">
+          <div className="empty-state">
+            <div className="empty-icon">✓</div>
+            <div className="empty-title">No songs pending</div>
+            <div className="empty-desc">All submitted songs have been reviewed and processed.</div>
+          </div>
         </div>
       ) : (
-        <div style={{ display:'flex', flexDirection:'column', gap:0 }}>
-          {songs.map(s => (
-            <div key={s.id} style={{ padding:'16px 0', borderBottom:'1px solid var(--border-subtle)', display:'flex', alignItems:'center', gap:14, flexWrap:'wrap' }}>
-              {/* Cover */}
-              <div style={{ width:48, height:48, borderRadius:8, background: s.coverPath
-                ? `url(${BASE}/uploads/covers/${s.coverPath}) center/cover`
-                : 'linear-gradient(135deg,#1a0505,#3d0808)',
-                flexShrink:0, display:'flex', alignItems:'center', justifyContent:'center', fontSize:20, opacity: s.coverPath ? 1 : 0.4 }}>
-                {!s.coverPath && '♪'}
-              </div>
-
-              {/* Info */}
-              <div style={{ flex:1, minWidth:160 }}>
-                <div style={{ fontWeight:500, fontSize:14 }}>{s.title}</div>
-                <div style={{ fontSize:12, color:'var(--text-muted)', marginTop:2 }}>
-                  by {s.artist?.username || '—'} · {s.genre || 'No genre'}
+        <div className="song-reviews-list">
+          {songs.map(s => {
+            const artistInitials = (s.artist?.username || 'AR').slice(0, 2).toUpperCase();
+            const artistAvatar = s.artist?.avatarPath ? `${BASE}/uploads/avatars/${s.artist.avatarPath}` : null;
+            
+            return (
+              <div key={s.id} className="song-review-card">
+                <div className="song-review-cover-wrap">
+                  {s.coverPath ? (
+                    <img src={`${BASE}/uploads/covers/${s.coverPath}`} alt={s.title} className="song-review-cover" />
+                  ) : (
+                    <div className="song-review-placeholder">♪</div>
+                  )}
                 </div>
-              </div>
 
-              {/* Audio preview */}
-              {s.filePath && (
-                <div style={{ flex:2, minWidth:200 }}>
-                  <audio
-                    controls
-                    style={{ width:'100%', height:32, accentColor:'#e74c3c' }}
-                    src={`${BASE}/api/songs/stream/${s.filePath}`}
-                  />
-                </div>
-              )}
-
-              {/* Actions */}
-              <div style={{ display:'flex', gap:8, flexShrink:0 }}>
-                {s.status === 'delete_requested' ? (
-                  <>
-                    <div style={{ display:'flex', flexDirection:'column', gap:4 }}>
-                      <span className="badge badge-rejected" style={{ fontSize:9, padding:'2px 6px' }}>Deletion Requested</span>
-                      <div style={{ display:'flex', gap:6 }}>
-                        <button className="btn btn-reject" onClick={() => onAction(s.id, 'approve', true)} title="Permanently delete this song">✓ Confirm Delete</button>
-                        <button className="btn btn-ghost" style={{ padding:'6px 14px', fontSize:12 }} onClick={() => onAction(s.id, 'reject', true)} title="Keep this song online">✗ Keep Song</button>
+                <div className="song-review-content">
+                  <div className="song-review-header">
+                    <div>
+                      <h3 className="song-review-title">{s.title}</h3>
+                      <div className="song-review-meta">
+                        <span>{s.genre || 'No Genre'}</span>
+                        <span>•</span>
+                        <span>Uploaded {new Date(s.createdAt).toLocaleDateString()}</span>
                       </div>
                     </div>
-                  </>
-                ) : (
-                  <>
-                    <button className="btn btn-approve" onClick={() => onAction(s.id, 'approve')}>✓ Publish</button>
-                    <button className="btn btn-reject"  onClick={() => onAction(s.id, 'reject')}>✗ Reject</button>
-                  </>
-                )}
+                    
+                    <div className="song-review-artist-top">
+                      <div className="song-review-artist-avatar">
+                        {artistAvatar ? <img src={artistAvatar} alt={s.artist?.username} /> : artistInitials}
+                      </div>
+                      <span className="song-review-artist-name">{s.artist?.username || 'Unknown Artist'}</span>
+                      {s.status === 'delete_requested' && <span className="badge badge-rejected" style={{ marginLeft: 12 }}>Deletion Requested</span>}
+                    </div>
+                  </div>
+
+                  <p className="song-review-desc">{s.description || 'No description provided for this track.'}</p>
+
+
+                  <div style={{ marginBottom: 20 }}>
+                    <audio
+                      controls
+                      style={{ width: '100%', height: 36, accentColor: '#e74c3c' }}
+                      src={`${BASE}/api/songs/stream/${s.filePath}`}
+                    />
+                  </div>
+
+                  <div className="song-review-footer">
+                    <div className="song-review-actions" style={{ marginLeft: 'auto' }}>
+                      {s.status === 'delete_requested' ? (
+                        <>
+                          <button className="btn btn-reject-lg" onClick={() => onAction(s.id, 'reject', true)}>Keep Song</button>
+                          <button className="btn btn-publish" onClick={() => onAction(s.id, 'approve', true)}>Confirm Delete</button>
+                        </>
+                      ) : (
+                        <>
+                          <button className="btn btn-reject-lg" onClick={() => onAction(s.id, 'reject')}>Reject</button>
+                          <button className="btn btn-publish" onClick={() => onAction(s.id, 'approve')}>Publish Song</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
-  )
+  );
+}
+
+/* ─── ANALYTICS VIEW ─── */
+function AnalyticsView({ stats }) {
+  const growth = stats.userGrowth || [];
+  const maxGrowth = Math.max(...growth.map(g => g.count), 10);
+  
+  // Simple SVG Line Chart generator
+  const width = 1000;
+  const height = 200;
+  const padding = 40;
+  const chartWidth = width - padding * 2;
+  const chartHeight = height - padding * 2;
+
+  const points = growth.map((g, i) => {
+    const x = padding + (i / (growth.length - 1 || 1)) * chartWidth;
+    const y = padding + chartHeight - (g.count / maxGrowth) * chartHeight;
+    return `${x},${y}`;
+  }).join(' ');
+
+  return (
+    <div className="fade-up">
+      <div className="analytics-grid">
+        <div className="stat-card-premium subscribers">
+          <div className="stat-label">Total Subscribers</div>
+          <div className="stat-value">{stats.totalSubscribers || 0}</div>
+          <div className="stat-sub">Across all paid plans</div>
+        </div>
+        <div className="stat-card-premium premium">
+          <div className="stat-label">Active Premium</div>
+          <div className="stat-value">{stats.activePremium || 0}</div>
+          <div className="stat-sub">Currently active users</div>
+        </div>
+        <div className="stat-card-premium revenue">
+          <div className="stat-label">Monthly Revenue</div>
+          <div className="stat-value">${(stats.revenue || 0).toLocaleString()}</div>
+          <div className="stat-sub">Estimated earnings</div>
+        </div>
+        <div className="stat-card-premium growth">
+          <div className="stat-label">Platform Growth</div>
+          <div className="stat-value">+{growth[growth.length-1]?.count || 0}</div>
+          <div className="stat-sub">New users this month</div>
+        </div>
+      </div>
+
+      <div className="analytics-card">
+        <div className="card-title">📈 User Registration Trends (Last 6 Months)</div>
+        <div className="chart-container">
+          {growth.length > 0 ? (
+            <svg viewBox={`0 0 ${width} ${height}`} className="chart-svg" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#e74c3c" />
+                  <stop offset="100%" stopColor="transparent" />
+                </linearGradient>
+              </defs>
+              
+              {/* Horizontal grid lines */}
+              {[0, 0.25, 0.5, 0.75, 1].map(v => (
+                <line key={v} x1={padding} y1={padding + v * chartHeight} x2={width - padding} y2={padding + v * chartHeight} className="chart-axis" />
+              ))}
+
+              {/* Area */}
+              <polyline points={`${padding},${height-padding} ${points} ${width-padding},${height-padding}`} className="chart-area" />
+              
+              {/* Line */}
+              <polyline points={points} className="chart-line" />
+              
+              {/* Points */}
+              {growth.map((g, i) => {
+                const x = padding + (i / (growth.length - 1 || 1)) * chartWidth;
+                const y = padding + chartHeight - (g.count / maxGrowth) * chartHeight;
+                return (
+                  <circle key={i} cx={x} cy={y} r="5" className="chart-point">
+                    <title>{g.month}: {g.count} users</title>
+                  </circle>
+                );
+              })}
+
+              {/* Labels */}
+              {growth.map((g, i) => {
+                const x = padding + (i / (growth.length - 1 || 1)) * chartWidth;
+                return (
+                  <text key={i} x={x} y={height - 5} className="chart-label">{g.month}</text>
+                );
+              })}
+            </svg>
+          ) : (
+            <div className="empty-state">No growth data available yet.</div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /* ─── ALL USERS ─── */
