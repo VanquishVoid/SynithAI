@@ -525,7 +525,7 @@ export default function UserDashboard() {
       if (res.ok) {
         const data = await res.json()
         setArtistProfile(data)
-        
+
         // Also fetch follow status
         const fRes = await fetch(`${BASE}/api/artist/${data.artist.id}/follow-status`, { headers: authHdr() })
         if (fRes.ok) {
@@ -847,7 +847,7 @@ export default function UserDashboard() {
                       <div className="notif-empty">No notifications yet.</div>
                     ) : (
                       notifications.map(n => (
-                        <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`} 
+                        <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`}
                           onClick={() => { markRead(n.id); if (n.link) loadArtistProfile(n.link.split('/').pop()); setShowNotifCenter(false); }}>
                           <div className="notif-title">{n.title}</div>
                           <div className="notif-msg">{n.message}</div>
@@ -3185,54 +3185,54 @@ function ArtistProfileView({
               {isApprovedArtist ? 'Verified Artist' : 'Verified Listener'}
             </span>
           </div>
-            <h1 style={{ fontSize: 56, margin: '0 0 12px 0', lineHeight: 1, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{artist.username}</h1>
-            {artist.bio && <p style={{ fontSize: 15, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 600 }}>{artist.bio}</p>}
-            
-            <div style={{ display: 'flex', gap: 12, marginTop: 24, alignItems: 'center' }}>
-              {isApprovedArtist && (
-                <button 
-                  className={`btn ${isFollowing ? 'btn-ghost' : 'btn-primary'}`}
-                  onClick={() => onToggleFollow(artist.id)}
-                  style={{ padding: '10px 24px', borderRadius: 20, fontWeight: 700 }}
-                >
-                  {isFollowing ? 'Unfollow' : 'Follow'}
-                </button>
-              )}
-              {isApprovedArtist && isFollowing && (
-                <button 
-                  className={`btn ${notificationsEnabled ? 'btn-red' : 'btn-ghost'}`}
-                  onClick={() => onToggleNotifications(artist.id)}
-                  style={{ 
-                    width: 42, height: 42, borderRadius: '50%', 
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 18, padding: 0
-                  }}
-                  title={notificationsEnabled ? "Disable notifications" : "Enable notifications"}
-                >
-                  {notificationsEnabled ? '🔔' : '🔕'}
-                </button>
-              )}
-            </div>
+          <h1 style={{ fontSize: 56, margin: '0 0 12px 0', lineHeight: 1, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{artist.username}</h1>
+          {artist.bio && <p style={{ fontSize: 15, color: 'var(--text-secondary)', lineHeight: 1.6, maxWidth: 600 }}>{artist.bio}</p>}
 
-            <div style={{ display: 'flex', gap: 24, marginTop: 24 }}>
-              {isApprovedArtist && (
-                <div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{profile.followerCount || 0}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Followers</div>
-                </div>
-              )}
-              {isApprovedArtist && (
-                <div>
-                  <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{songs.length}</div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Tracks</div>
-                </div>
-              )}
+          <div style={{ display: 'flex', gap: 12, marginTop: 24, alignItems: 'center' }}>
+            {isApprovedArtist && (
+              <button
+                className={`btn ${isFollowing ? 'btn-ghost' : 'btn-primary'}`}
+                onClick={() => onToggleFollow(artist.id)}
+                style={{ padding: '10px 24px', borderRadius: 20, fontWeight: 700 }}
+              >
+                {isFollowing ? 'Unfollow' : 'Follow'}
+              </button>
+            )}
+            {isApprovedArtist && isFollowing && (
+              <button
+                className={`btn ${notificationsEnabled ? 'btn-red' : 'btn-ghost'}`}
+                onClick={() => onToggleNotifications(artist.id)}
+                style={{
+                  width: 42, height: 42, borderRadius: '50%',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: 18, padding: 0
+                }}
+                title={notificationsEnabled ? "Disable notifications" : "Enable notifications"}
+              >
+                {notificationsEnabled ? '🔔' : '🔕'}
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: 24, marginTop: 24 }}>
+            {isApprovedArtist && (
               <div>
-                <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{isApprovedArtist ? albums.length : (playlists || []).length}</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>{isApprovedArtist ? 'Albums' : 'Playlists'}</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{profile.followerCount || 0}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Followers</div>
               </div>
+            )}
+            {isApprovedArtist && (
+              <div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{songs.length}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>Tracks</div>
+              </div>
+            )}
+            <div>
+              <div style={{ fontSize: 20, fontWeight: 700, color: '#fff' }}>{isApprovedArtist ? albums.length : (playlists || []).length}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 1 }}>{isApprovedArtist ? 'Albums' : 'Playlists'}</div>
             </div>
           </div>
+        </div>
 
       </div>
 
