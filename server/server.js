@@ -13,6 +13,7 @@ const songRoutes     = require("./Routes/songs");
 const stripeRoutes   = require("./Routes/stripe");
 const albumRoutes    = require("./Routes/albums");
 const playlistRoutes = require("./Routes/playlist");
+const libraryRoutes  = require("./Routes/library");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -40,6 +41,7 @@ app.use("/api/songs",    songRoutes);
 app.use("/api/stripe",   stripeRoutes);
 app.use("/api/albums",   albumRoutes);
 app.use("/api/playlist", playlistRoutes);
+app.use("/api/library",  libraryRoutes);
 
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 
@@ -48,7 +50,7 @@ sequelize.authenticate()
   .then(() => { 
       console.log("✅ Supabase connected."); 
       // Use { alter: true } only once if you need to push model changes
-      return sequelize.sync({ force: false }); 
+      return sequelize.sync({ alter: true }); 
   })
   .then(() => app.listen(PORT, () => console.log(`🚀 Server running at http://localhost:${PORT}`)))
   .catch(err => console.error("❌ DB connection error:", err.message));

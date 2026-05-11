@@ -108,23 +108,7 @@
   border: 1px solid rgba(231,76,60,0.2);
 }
 
-.song-like-btn {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  background: rgba(0,0,0,0.6);
-  border: none;
-  color: rgba(255,255,255,0.4);
-  font-size: 16px;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 6px;
-  transition: all 0.2s;
-  line-height: 1;
-}
 
-.song-like-btn:hover { color: #ff6b6b; }
-.song-like-btn.liked { color: #ff4444; }
 
 /* ─── DROP ZONES (Artist upload) ─── */
 .upload-drop-zone {
@@ -198,7 +182,7 @@
   background: rgba(14,14,14,0.97);
   border-top: 1px solid rgba(231,76,60,0.2);
   backdrop-filter: blur(20px);
-  z-index: 200;
+  z-index: 4000;
   display: grid;
   grid-template-columns: 280px 1fr 180px;
   align-items: center;
@@ -253,6 +237,29 @@
   object-fit: cover;
 }
 
+.player-cover-expand {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  opacity: 0;
+  transition: all 0.2s;
+  pointer-events: none;
+}
+.player-cover:hover .player-cover-expand {
+  opacity: 1;
+  backdrop-filter: blur(2px);
+}
+.player-cover:hover img {
+  transform: scale(1.05);
+}
+.player-cover img {
+  transition: transform 0.3s ease;
+}
 .player-cover-fallback {
   width: 100%;
   height: 100%;
