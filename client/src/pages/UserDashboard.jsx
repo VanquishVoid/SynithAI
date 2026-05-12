@@ -325,6 +325,36 @@ function NotificationToast({ toast }) {
 }
 
 /* ════════════════════════════════════════════════════════
+   NOTIFICATION CENTER HELPERS
+════════════════════════════════════════════════════════ */
+function formatRelativeTime(dateStr) {
+  const date = new Date(dateStr)
+  const now = new Date()
+  const seconds = Math.floor((now - date) / 1000)
+  
+  if (seconds < 60) return 'now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+  
+  return date.toLocaleDateString()
+}
+
+function getNotificationIcon(title) {
+  if (!title) return '📢'
+  const t = title.toLowerCase()
+  if (t.includes('follow')) return '👥'
+  if (t.includes('release') || t.includes('album') || t.includes('new')) return '🎵'
+  if (t.includes('update')) return '📝'
+  if (t.includes('like')) return '♡'
+  if (t.includes('comment')) return '💬'
+  return '📢'
+}
+
+/* ════════════════════════════════════════════════════════
    MAIN DASHBOARD
 ════════════════════════════════════════════════════════ */
 export default function UserDashboard() {
@@ -510,6 +540,21 @@ export default function UserDashboard() {
         setUnreadCount(prev => Math.max(0, prev - 1))
       }
     } catch { }
+  }
+
+  function dismissNotification(id) {
+    const notifToRemove = notifications.find(n => n.id === id)
+    setNotifications(prev => prev.filter(n => n.id !== id))
+    if (notifToRemove && !notifToRemove.isRead) {
+      setUnreadCount(prev => Math.max(0, prev - 1))
+    }
+  }
+
+  function clearAllNotifications() {
+    const unreadInList = notifications.filter(n => !n.isRead).length
+    setNotifications([])
+    setUnreadCount(0)
+    showNotif('All notifications cleared', 'success')
   }
 
 
@@ -841,18 +886,37 @@ export default function UserDashboard() {
                 <div className="notif-center">
                   <div className="notif-header">
                     <span>Notifications</span>
-                    <button onClick={() => setShowNotifCenter(false)}>✕</button>
+                    <div className="notif-header-actions">
+                      {notifications.length > 0 && (
+                        <button className="notif-clear-btn" onClick={clearAllNotifications} title="Clear all notifications">
+                          🗑
+                        </button>
+                      )}
+                      <button className="notif-close-btn" onClick={() => setShowNotifCenter(false)} title="Close">
+                        ✕
+                      </button>
+                    </div>
                   </div>
                   <div className="notif-list">
                     {notifications.length === 0 ? (
-                      <div className="notif-empty">No notifications yet.</div>
+                      <div className="notif-empty">
+                        <div className="notif-empty-icon">🔔</div>
+                        <div>No notifications yet</div>
+                        <div className="notif-empty-sub">You're all caught up!</div>
+                      </div>
                     ) : (
                       notifications.map(n => (
                         <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`}
                           onClick={() => { markRead(n.id); if (n.link) loadArtistProfile(n.link.split('/').pop()); setShowNotifCenter(false); }}>
-                          <div className="notif-title">{n.title}</div>
-                          <div className="notif-msg">{n.message}</div>
-                          <div className="notif-time">{new Date(n.createdAt).toLocaleDateString()}</div>
+                          <div className="notif-item-icon">{getNotificationIcon(n.title)}</div>
+                          <div className="notif-item-content">
+                            <div className="notif-item-title">{n.title}</div>
+                            <div className="notif-item-msg">{n.message}</div>
+                            <div className="notif-item-time">{formatRelativeTime(n.createdAt)}</div>
+                          </div>
+                          <button className="notif-item-dismiss" onClick={(e) => {e.stopPropagation(); dismissNotification(n.id);}} title="Dismiss">
+                            ✕
+                          </button>
                         </div>
                       ))
                     )}
@@ -2650,22 +2714,29 @@ function FullscreenPlayer({
 
   async function fetchLyrics() {
     setLyrics(null); setLL(true); setLE(false)
-    let artist = song.artist?.username || ''
+    const artist = song.artist?.username || song.artist?.name || song.artist || ''
     let title = song.title || ''
 
     // Clean up title (remove common tags that break lyrics search)
     title = title.replace(/\s*[\(\[].*?(Official|Lyrics|Video|Explicit).*?[\)\]]/gi, '').trim()
     title = title.replace(/\s*feat\..*/gi, '').trim()
     try {
-      const res = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`)
+      const res = await fetch(`${BASE}/api/songs/lyrics?artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, {
+        headers: authHdr(),
+      })
       const d = await res.json()
-      if (d.lyrics) {
-        setLyrics(d.lyrics.replace(/\r\n/g, '\n').trim())
+      const cleaned = d?.lyrics?.replace(/\r\n/g, '\n').trim() || ''
+      if (res.ok && cleaned.length > 0) {
+        setLyrics(cleaned)
+        setLE(false)
       } else {
+        console.debug('[Lyrics] Not available for', artist, title, res.status, d)
+        setLyrics(null)
         setLE(true)
       }
     } catch (err) {
       console.error("Lyrics fetch failed:", err)
+      setLyrics(null)
       setLE(true)
     } finally {
       setLL(false)
@@ -2993,7 +3064,7 @@ function PlayerBar({
   )
 
   return (
-    <>
+    <div className="player-bar-wrapper">
       {fullscreen && (
         <FullscreenPlayer
           song={song} playing={playing} current={current} duration={duration}
@@ -3008,121 +3079,122 @@ function PlayerBar({
         />
       )}
 
-      <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
-        <audio ref={audioRef}
-          src={`${BASE}/api/songs/stream/${song.filePath}`}
-          loop={loopMode === 'one'}
-          onTimeUpdate={e => setCurrent(e.target.currentTime)}
-          onLoadedMetadata={e => setDuration(e.target.duration)}
-          onEnded={handleEnded}
-        />
+      <audio ref={audioRef}
+        src={`${BASE}/api/songs/stream/${song.filePath}`}
+        loop={loopMode === 'one'}
+        onTimeUpdate={e => setCurrent(e.target.currentTime)}
+        onLoadedMetadata={e => setDuration(e.target.duration)}
+        onEnded={handleEnded}
+      />
 
-        <div className="player-info">
-          <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
-            {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
-            <div className="player-cover-expand">⛶</div>
+      {!fullscreen && (
+        <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
+          <div className="player-info">
+            <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
+              {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
+              <div className="player-cover-expand">⛶</div>
+            </div>
+            <div style={{ minWidth: 0 }}>
+              <div className="player-title">{song.title}</div>
+              <div className="player-artist" onClick={() => onArtistClick && onArtistClick(song.artist?.username)} style={{ cursor: 'pointer' }}>
+                {song.artist?.username || '—'}
+              </div>
+            </div>
+            <button className={`player-like ${liked.includes(song.id) ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
+              {liked.includes(song.id) ? '♥' : '♡'}
+            </button>
           </div>
-          <div style={{ minWidth: 0 }}>
-            <div className="player-title">{song.title}</div>
-            <div className="player-artist" onClick={() => onArtistClick && onArtistClick(song.artist?.username)} style={{ cursor: 'pointer' }}>
-              {song.artist?.username || '—'}
+
+          <div className="player-controls">
+            {/* Shuffle */}
+            <button
+              className="player-btn"
+              onClick={onShuffleToggle}
+              title={isPremium
+                ? (isShuffled ? 'Shuffle: On — click to disable' : 'Shuffle: Off — click to enable')
+                : 'Shuffle — Elite only'}
+              style={{
+                position: 'relative', fontSize: 15,
+                color: isPremium ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
+                borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
+                borderRadius: 0,
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                <polyline points="16 3 21 3 21 8" />
+                <line x1="4" y1="20" x2="21" y2="3" />
+                <polyline points="21 16 21 21 16 21" />
+                <line x1="15" y1="15" x2="21" y2="21" />
+                <line x1="4" y1="4" x2="9" y2="9" />
+              </svg>
+              {!isPremium && eliteBadge}
+            </button>
+
+            <button className="player-btn" onClick={handlePrev}
+              disabled={(idx === 0 && loopMode === 'none') || skipsOut}
+              title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
+
+            <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
+
+            <button className="player-btn" onClick={handleNext}
+              disabled={(idx === queue.length - 1 && loopMode === 'none') || (skipsOut && !isPremium)}
+              title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
+
+            {/* Loop */}
+            <button
+              className="player-btn"
+              onClick={onLoopToggle}
+              title={isPremium ? loopTitle : 'Loop — Elite only'}
+              style={{
+                position: 'relative', fontSize: 15,
+                color: isPremium ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
+                borderBottom: isPremium && loopMode !== 'none' ? '2px solid #e74c3c' : '2px solid transparent',
+                borderRadius: 0,
+              }}
+            >
+              {loopMode === 'one' ? (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                  <path d="M17 2.1l4 4-4 4" />
+                  <path d="M3 12.2v-2a4 4 0 0 1 4-4h12.8M7 21.9l-4-4 4-4" />
+                  <path d="M21 11.8v2a4 4 0 0 1-4 4H4.2" />
+                  <text x="9" y="16" fill="currentColor" stroke="none" fontSize="10" fontWeight="bold" fontFamily="sans-serif">1</text>
+                </svg>
+              ) : (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
+                  <polyline points="17 1 21 5 17 9" />
+                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                  <polyline points="7 23 3 19 7 15" />
+                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+                </svg>
+              )}
+              {!isPremium && eliteBadge}
+            </button>
+
+            <div className="player-progress">
+              <span className="player-time">{fmt(current)}</span>
+              <input type="range" min={0} max={100}
+                value={duration ? (current / duration) * 100 : 0}
+                onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
+                className="player-slider" />
+              <span className="player-time">{fmt(duration)}</span>
             </div>
           </div>
-          <button className={`player-like ${liked.includes(song.id) ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
-            {liked.includes(song.id) ? '♥' : '♡'}
-          </button>
-        </div>
 
-        <div className="player-controls">
-
-          {/* Shuffle */}
-          <button
-            className="player-btn"
-            onClick={onShuffleToggle}
-            title={isPremium
-              ? (isShuffled ? 'Shuffle: On — click to disable' : 'Shuffle: Off — click to enable')
-              : 'Shuffle — Elite only'}
-            style={{
-              position: 'relative', fontSize: 15,
-              color: isPremium ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
-              borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
-              borderRadius: 0,
-            }}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-              <polyline points="16 3 21 3 21 8" />
-              <line x1="4" y1="20" x2="21" y2="3" />
-              <polyline points="21 16 21 21 16 21" />
-              <line x1="15" y1="15" x2="21" y2="21" />
-              <line x1="4" y1="4" x2="9" y2="9" />
-            </svg>
-            {!isPremium && eliteBadge}
-          </button>
-
-          <button className="player-btn" onClick={handlePrev}
-            disabled={(idx === 0 && loopMode === 'none') || skipsOut}
-            title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
-
-          <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
-
-          <button className="player-btn" onClick={handleNext}
-            disabled={(idx === queue.length - 1 && loopMode === 'none') || (skipsOut && !isPremium)}
-            title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
-
-          {/* Loop */}
-          <button
-            className="player-btn"
-            onClick={onLoopToggle}
-            title={isPremium ? loopTitle : 'Loop — Elite only'}
-            style={{
-              position: 'relative', fontSize: 15,
-              color: isPremium ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
-              borderBottom: isPremium && loopMode !== 'none' ? '2px solid #e74c3c' : '2px solid transparent',
-              borderRadius: 0,
-            }}
-          >
-            {loopMode === 'one' ? (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                <path d="M17 2.1l4 4-4 4" />
-                <path d="M3 12.2v-2a4 4 0 0 1 4-4h12.8M7 21.9l-4-4 4-4" />
-                <path d="M21 11.8v2a4 4 0 0 1-4 4H4.2" />
-                <text x="9" y="16" fill="currentColor" stroke="none" fontSize="10" fontWeight="bold" fontFamily="sans-serif">1</text>
-              </svg>
-            ) : (
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                <polyline points="17 1 21 5 17 9" />
-                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                <polyline points="7 23 3 19 7 15" />
-                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-              </svg>
+          <div className="player-volume">
+            {isPremium && (
+              <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
             )}
-            {!isPremium && eliteBadge}
-          </button>
-
-          <div className="player-progress">
-            <span className="player-time">{fmt(current)}</span>
-            <input type="range" min={0} max={100}
-              value={duration ? (current / duration) * 100 : 0}
-              onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
-              className="player-slider" />
-            <span className="player-time">{fmt(duration)}</span>
+            <button className="player-btn" onClick={() => setMuted(m => !m)}>
+              {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
+            </button>
+            <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
+              onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
+              className="player-slider volume-slider" />
+            <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
           </div>
         </div>
-
-        <div className="player-volume">
-          {isPremium && (
-            <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
-          )}
-          <button className="player-btn" onClick={() => setMuted(m => !m)}>
-            {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
-          </button>
-          <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
-            onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
-            className="player-slider volume-slider" />
-          <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
-        </div>
-      </div>
-    </>
+      )}
+    </div>
   )
 }
 

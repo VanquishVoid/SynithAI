@@ -193,6 +193,20 @@ router.post("/song/:id/approve", async (req, res) => {
   }
 });
 
+// ─── REJECT SONG REVIEW ──────────────────────────────────────
+router.post("/song/:id/reject", async (req, res) => {
+  try {
+    const song = await Song.findByPk(req.params.id);
+    if (!song) return res.status(404).json({ message: "Song not found." });
+
+    await song.update({ status: "rejected", adminNote: req.body.note || "Song review rejected." });
+    res.json({ message: "Song rejected." });
+  } catch (err) {
+    console.error("Admin reject song error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
 // ─── LIST DELETE REQUESTS ────────────────────────────────────
 router.get("/delete-requests", async (req, res) => {
   try {

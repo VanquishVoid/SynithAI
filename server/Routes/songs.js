@@ -27,6 +27,40 @@ async function resetCountersIfNeeded(user) {
   }
 }
 
+async function fetchGeniusLyrics(artist, title) {
+  const token = process.env.GENIUS_ACCESS_TOKEN
+  if (!token) return null
+
+  const query = `${artist} ${title}`.trim()
+  const searchUrl = `https://api.genius.com/search?q=${encodeURIComponent(query)}`
+  const searchRes = await axios.get(searchUrl, {
+    headers: { Authorization: `Bearer ${token}` },
+    timeout: 10000,
+  })
+
+  const hits = searchRes.data?.response?.hits || []
+  if (!hits.length) return null
+
+  const match = hits.find(hit => {
+    const artistName = hit.result?.primary_artist?.name || ''
+    const trackTitle = hit.result?.title || ''
+    return artistName.toLowerCase().includes(artist.toLowerCase()) || trackTitle.toLowerCase().includes(title.toLowerCase())
+  }) || hits[0]
+
+  const pageUrl = match.result?.url
+  if (!pageUrl) return null
+
+  const pageRes = await axios.get(pageUrl, { timeout: 10000 })
+  const $ = cheerio.load(pageRes.data)
+
+  let lyrics = $('.lyrics').text().trim()
+  if (!lyrics) {
+    lyrics = $('[data-lyrics-container="true"]').map((i, el) => $(el).text().trim()).get().join('\n').replace(/\n{2,}/g, '\n\n').trim()
+  }
+
+  return lyrics || null
+}
+
 // ─── PUBLIC: Stream MP3 ───────────────────────────────────────
 router.get("/stream/:filename", (req, res) => {
   const filePath = path.join(__dirname, "..", "uploads", "songs", req.params.filename);
@@ -81,6 +115,16 @@ router.get("/lyrics", async (req, res) => {
     const response = await axios.get(url, { timeout: 8000 });
 
     if (!response.data?.lyrics) {
+      const fallbackLyrics = await fetchGeniusLyrics(artist, title)
+      if (fallbackLyrics) {
+        console.log(`[Lyrics] Genius fallback success — ${fallbackLyrics.length} chars`)
+        return res.json({
+          lyrics: fallbackLyrics,
+          title,
+          artist,
+          source: "genius",
+        })
+      }
       return res.json({ lyrics: null, message: "No lyrics found." });
     }
 
@@ -99,10 +143,23 @@ router.get("/lyrics", async (req, res) => {
 
   } catch (err) {
     console.error("[Lyrics] Error:", err.message);
+    const fallbackLyrics = await fetchGeniusLyrics(artist, title).catch(fallbackErr => {
+      console.error("[Lyrics] Genius fallback failed:", fallbackErr?.message || fallbackErr)
+      return null
+    })
+    if (fallbackLyrics) {
+      console.log(`[Lyrics] Genius fallback success — ${fallbackLyrics.length} chars`)
+      return res.json({
+        lyrics: fallbackLyrics,
+        title,
+        artist,
+        source: "genius",
+      })
+    }
     if (err.response?.status === 404) {
       return res.json({ lyrics: null, message: "Lyrics not found for this track." });
     }
-    return res.status(500).json({ message: "Could not fetch lyrics.", detail: err.message });
+    return res.json({ lyrics: null, message: "Lyrics not available for this track." });
   }
 });
 

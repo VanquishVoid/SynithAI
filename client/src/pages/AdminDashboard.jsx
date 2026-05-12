@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
@@ -524,7 +525,7 @@ function AnalyticsView({ stats }) {
         </div>
         <div className="stat-card-premium revenue">
           <div className="stat-label">Monthly Revenue</div>
-          <div className="stat-value">${(stats.revenue || 0).toLocaleString()}</div>
+          <div className="stat-value">₱{((stats.revenue || 0) * 56).toLocaleString()}</div>
           <div className="stat-sub">Estimated earnings</div>
         </div>
         <div className="stat-card-premium growth">
