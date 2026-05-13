@@ -542,21 +542,6 @@ export default function UserDashboard() {
     } catch { }
   }
 
-  function dismissNotification(id) {
-    const notifToRemove = notifications.find(n => n.id === id)
-    setNotifications(prev => prev.filter(n => n.id !== id))
-    if (notifToRemove && !notifToRemove.isRead) {
-      setUnreadCount(prev => Math.max(0, prev - 1))
-    }
-  }
-
-  function clearAllNotifications() {
-    const unreadInList = notifications.filter(n => !n.isRead).length
-    setNotifications([])
-    setUnreadCount(0)
-    showNotif('All notifications cleared', 'success')
-  }
-
 
   async function loadArtistProfile(username) {
     if (!username) return
@@ -692,8 +677,7 @@ export default function UserDashboard() {
         const data = await res.json()
         setIsFollowing(!isFollowing)
         if (!isFollowing) {
-          // If we just followed, we default notifications to true
-          setNotificationsEnabled(true)
+          // If we just followed, we might want to default notifications to false or fetch it
         } else {
           setNotificationsEnabled(false)
         }
@@ -886,37 +870,18 @@ export default function UserDashboard() {
                 <div className="notif-center">
                   <div className="notif-header">
                     <span>Notifications</span>
-                    <div className="notif-header-actions">
-                      {notifications.length > 0 && (
-                        <button className="notif-clear-btn" onClick={clearAllNotifications} title="Clear all notifications">
-                          🗑
-                        </button>
-                      )}
-                      <button className="notif-close-btn" onClick={() => setShowNotifCenter(false)} title="Close">
-                        ✕
-                      </button>
-                    </div>
+                    <button onClick={() => setShowNotifCenter(false)}>✕</button>
                   </div>
                   <div className="notif-list">
                     {notifications.length === 0 ? (
-                      <div className="notif-empty">
-                        <div className="notif-empty-icon">🔔</div>
-                        <div>No notifications yet</div>
-                        <div className="notif-empty-sub">You're all caught up!</div>
-                      </div>
+                      <div className="notif-empty">No notifications yet.</div>
                     ) : (
                       notifications.map(n => (
                         <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`}
                           onClick={() => { markRead(n.id); if (n.link) loadArtistProfile(n.link.split('/').pop()); setShowNotifCenter(false); }}>
-                          <div className="notif-item-icon">{getNotificationIcon(n.title)}</div>
-                          <div className="notif-item-content">
-                            <div className="notif-item-title">{n.title}</div>
-                            <div className="notif-item-msg">{n.message}</div>
-                            <div className="notif-item-time">{formatRelativeTime(n.createdAt)}</div>
-                          </div>
-                          <button className="notif-item-dismiss" onClick={(e) => {e.stopPropagation(); dismissNotification(n.id);}} title="Dismiss">
-                            ✕
-                          </button>
+                          <div className="notif-title">{n.title}</div>
+                          <div className="notif-msg">{n.message}</div>
+                          <div className="notif-time">{new Date(n.createdAt).toLocaleDateString()}</div>
                         </div>
                       ))
                     )}
