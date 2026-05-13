@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 import '../styles/Dashboard.css'
 import '../styles/Player.css'
 
@@ -11,6 +11,7 @@ const NAV = [
   { icon: '◎', label: 'Profile',  view: 'profile'  },
 ]
 const BASE   = 'http://localhost:5000'
+const API_URL = 'http://localhost:5000/api'
 const GENRES = [
   // Pop
   'Pop', 'Dance Pop', 'Electropop', 'Indie Pop', 'Alternative Pop', 'Synth-Pop', 'K-Pop', 'J-Pop', 'OPM',
@@ -133,8 +134,9 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Search genr
 
 export default function ArtistDashboard() {
   const navigate            = useNavigate()
-  const [view, setView]     = useState('overview')
-  const [user, setUser]     = useState(null)
+  const [view, setView]                   = useState('overview')
+  const [user, setUser]                   = useState(null)
+  const [appDetails, setAppDetails]       = useState(null)
   const [songs, setSongs]   = useState([])
   const [albums, setAlbums] = useState([])
   const [followerCount, setFollowerCount] = useState(0)
@@ -151,12 +153,41 @@ export default function ArtistDashboard() {
     const parsed = JSON.parse(stored)
     if (parsed.role !== 'artist') { navigate('/login'); return }
     setUser(parsed)
+    syncUser(parsed)
     fetchSongs()
     fetchAlbums()
     fetchFollowers()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
-
   }, [navigate])
+
+  async function syncUser(currentUser) {
+    try {
+      const res = await fetch(`${API_URL}/auth/me`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        const freshUser = await res.json()
+        setUser(freshUser)
+        localStorage.setItem('user', JSON.stringify(freshUser))
+        
+        // Fetch application details if there's a specific status to show notes for
+        if (freshUser.artistStatus === 'rejected' || freshUser.artistStatus === 'approved') {
+          fetchAppDetails()
+        }
+      }
+    } catch (err) { console.error("Sync user error:", err) }
+  }
+
+  async function fetchAppDetails() {
+    try {
+      const res = await fetch(`${API_URL}/artist/apply/status`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        setAppDetails(await res.json())
+      }
+    } catch (err) { console.error("Fetch app details error:", err) }
+  }
 
   async function fetchSongs() {
     try {
@@ -238,7 +269,7 @@ export default function ArtistDashboard() {
             <div>
               <span className="logo-text">Synith AI</span>
               <span className="role-badge artist">
-                {user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener'}
+                {user.artistStatus === 'approved' ? 'Verified Artist' : 'Artist'}
               </span>
             </div>
             <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
@@ -277,12 +308,12 @@ export default function ArtistDashboard() {
               user={user} songs={songs} albums={albums} followerCount={followerCount}
               isApproved={isApproved} isPending={isPending}
               isRejected={isRejected} isIncomplete={isIncomplete}
+              appDetails={appDetails}
               onUpload={() => setView('upload')}
               onAlbums={() => setView('albums')}
               onApply={() => navigate('/artist/apply')}
               onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
             />
-
           )}
           {view === 'upload'  && <UploadView isApproved={isApproved} isPending={isPending} onDone={() => { fetchSongs(); setView('songs') }} />}
           {view === 'songs'   && <SongsView songs={songs} onRefresh={fetchSongs} onPlay={playSong} liked={liked} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying} />}
@@ -309,7 +340,7 @@ export default function ArtistDashboard() {
 }
 
 /* ─── OVERVIEW ─── */
-function OverviewView({ user, songs, albums, followerCount, isApproved, isPending, isRejected, isIncomplete, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
+function OverviewView({ user, songs, albums, followerCount, isApproved, isPending, isRejected, isIncomplete, appDetails, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
 
   const approved  = songs.filter(s => s.status === 'approved').length
   const pending   = songs.filter(s => s.status === 'pending').length
@@ -323,9 +354,9 @@ function OverviewView({ user, songs, albums, followerCount, isApproved, isPendin
         <div>
           <div className="welcome-title">Hey, <span className="red">{user.username}</span></div>
           <div className="welcome-sub">
-            {isApproved   && 'Your artist profile is verified. Upload music and create albums.'}
+            {isApproved   && (appDetails?.adminNote || 'Your artist profile is verified. Upload music and create albums.')}
             {isPending    && 'Your application is under review.'}
-            {isRejected   && 'Your application was not approved. Contact support.'}
+            {isRejected   && 'Your application was not approved.'}
             {isIncomplete && 'Complete your artist profile to start uploading.'}
           </div>
         </div>
@@ -338,7 +369,9 @@ function OverviewView({ user, songs, albums, followerCount, isApproved, isPendin
           <div className="complete-profile-body">
             <div className="complete-profile-title">Complete Your Artist Profile</div>
             <div className="complete-profile-desc">Fill out a short form to get verified and unlock uploads.</div>
-            <button className="btn btn-red" onClick={onApply} style={{ marginTop:12, alignSelf:'flex-start' }}>🎙 Submit Application →</button>
+            <Link to="/artist/apply" className="btn btn-red" style={{ marginTop:12, alignSelf:'flex-start', textDecoration:'none' }}>
+              🎙 Submit Application →
+            </Link>
           </div>
         </div>
       )}
@@ -354,10 +387,16 @@ function OverviewView({ user, songs, albums, followerCount, isApproved, isPendin
       {isRejected && (
         <div className="pending-notice fade-up-1" style={{ background:'rgba(231,76,60,0.08)', borderColor:'rgba(231,76,60,0.25)' }}>
           <div className="pending-notice-icon">✗</div>
-          <div>
+          <div style={{ flex: 1 }}>
             <div className="pending-notice-title" style={{ color:'#ff6b6b' }}>Application Rejected</div>
-            <div className="pending-notice-desc">Contact support or reapply.</div>
-            <button className="btn btn-red" onClick={onApply} style={{ marginTop:10 }}>Reapply →</button>
+            <div className="pending-notice-desc" style={{ marginBottom: 12 }}>
+              {appDetails?.adminNote 
+                ? `Reason: "${appDetails.adminNote}"`
+                : "Your application was not approved at this time."}
+            </div>
+            <div style={{ display: 'flex', gap: 12 }}>
+              <Link to="/artist/apply" className="btn btn-red" style={{ textDecoration:'none' }}>🎙 Reapply Now →</Link>
+            </div>
           </div>
         </div>
       )}
@@ -1304,7 +1343,7 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
           <h1 className="profile-username">{user.username}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <span className="badge badge-artist">
-              {user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener'}
+              {user.artistStatus === 'approved' ? 'Verified Artist' : 'Artist'}
             </span>
             {user.artistStatus && (
               <span className="badge" style={{
@@ -1420,7 +1459,7 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
             {[
               { label: 'Username',      value: user.username },
               { label: 'Email',         value: user.email },
-              { label: 'Account Type',  value: user.artistStatus === 'approved' ? 'Verified Artist' : 'Verified Listener' },
+              { label: 'Account Type',  value: user.artistStatus === 'approved' ? 'Verified Artist' : 'Artist' },
               { label: 'Artist Status', value: statusLabel, color: statusColor },
               { label: 'Member Since',  value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (

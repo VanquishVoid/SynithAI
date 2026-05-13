@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../styles/ArtistApply.css'
 
@@ -27,6 +27,36 @@ export default function ArtistApplyPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted]   = useState(false)
   const [serverMsg, setServerMsg]   = useState('')
+
+  useEffect(() => {
+    fetchPreviousApp()
+  }, [])
+
+  async function fetchPreviousApp() {
+    try {
+      const token = localStorage.getItem('token')
+      const res = await fetch('http://localhost:5000/api/artist/apply/status', {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        if (data) {
+          // Pre-fill form with old data so it's easier to fix/reapply
+          setForm({
+            realName:      data.realName      || '',
+            artistName:    data.artistName    || '',
+            bio:           data.bio           || '',
+            genre:         data.genre         || '',
+            country:       data.country       || '',
+            facebookUrl:   data.facebookUrl   || '',
+            youtubeUrl:    data.youtubeUrl    || '',
+            soundcloudUrl: data.soundcloudUrl || '',
+            reason:        data.reason        || ''
+          })
+        }
+      }
+    } catch (err) { console.error("Fetch previous app error:", err) }
+  }
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
@@ -106,9 +136,15 @@ export default function ArtistApplyPage() {
         {/* Header */}
         <div className="apply-header">
           <Link to="/" className="apply-logo">Synith AI</Link>
-          <h1 className="apply-title">Become an Artist</h1>
+          <h1 className="apply-title">
+            {localStorage.getItem('user') && JSON.parse(localStorage.getItem('user')).artistStatus === 'rejected' 
+              ? 'Update Your Application' 
+              : 'Become an Artist'}
+          </h1>
           <p className="apply-subtitle">
-            Fill out this form so our team can verify your identity and musical background.
+            {localStorage.getItem('user') && JSON.parse(localStorage.getItem('user')).artistStatus === 'rejected'
+              ? 'Review your details, address the admin notes, and resubmit your application.'
+              : 'Fill out this form so our team can verify your identity and musical background.'}
           </p>
         </div>
 

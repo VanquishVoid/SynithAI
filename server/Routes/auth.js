@@ -136,6 +136,20 @@ router.post("/login", async (req, res) => {
   }
 });
 
+// ─── GET CURRENT USER (SELF) ──────────────────────────────
+router.get("/me", verifyToken, async (req, res) => {
+  try {
+    const user = await User.findByPk(req.user.id, {
+      attributes: ["id", "username", "email", "role", "artistStatus", "avatarPath", "bio", "createdAt", "subscriptionStatus"]
+    });
+    if (!user) return res.status(404).json({ message: "User not found." });
+    res.json(user);
+  } catch (err) {
+    console.error("GET /me error:", err.message);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
 // ─── GET ARTIST PROFILE ───────────────────────────────────────
 // GET /api/auth/artist/:username
 router.get("/artist/:username", verifyToken, async (req, res) => {

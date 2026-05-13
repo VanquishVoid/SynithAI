@@ -297,108 +297,174 @@ function OverviewView({ stats, applications, pendingSongs, onNav }) {
   )
 }
 
-/* ─── APPLICATIONS ─── */
+/* ─── APPLICATIONS (ENHANCED) ─── */
 function ApplicationsView({ apps, onAction, selected, onSelect }) {
   const [note, setNote] = useState('')
 
   if (selected) {
     const a = selected
+    const initials = (a.artistName || a.user?.username || 'AR').slice(0, 2).toUpperCase()
+    
     return (
-      <div className="card fade-up" style={{ maxWidth:660 }}>
-        <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:24 }}>
-          <div className="card-title" style={{ margin:0 }}>📋 Artist Application</div>
-          <button className="btn btn-ghost" style={{ padding:'6px 14px', fontSize:12 }} onClick={() => onSelect(null)}>← Back to List</button>
+      <div className="fade-up">
+        <div style={{ marginBottom: 20 }}>
+          <button className="btn btn-ghost" onClick={() => onSelect(null)}>
+            <span style={{ fontSize: 18 }}>←</span> Back to Applications
+          </button>
         </div>
 
-        {/* Artist name + email */}
-        <div style={{ display:'flex', alignItems:'center', gap:14, padding:'16px 0', borderBottom:'1px solid var(--border-subtle)', marginBottom:20 }}>
-          <div style={{ width:48, height:48, borderRadius:'50%', background:'linear-gradient(135deg,#b8600a,#e8801a)', display:'flex', alignItems:'center', justifyContent:'center', fontWeight:700, fontSize:18 }}>
-            {(a.user?.username||'AR').slice(0,2).toUpperCase()}
-          </div>
-          <div>
-            <div style={{ fontWeight:600, fontSize:16 }}>{a.artistName}</div>
-            <div style={{ fontSize:13, color:'var(--text-muted)' }}>{a.user?.username} · {a.user?.email}</div>
-          </div>
-          <span className="badge badge-pending" style={{ marginLeft:'auto' }}>Pending</span>
-        </div>
-
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'14px 24px', marginBottom:20 }}>
-          {[
-            { label:'Real Name',   value: a.realName   },
-            { label:'Country',     value: a.country || '—' },
-            { label:'Genre',       value: a.genre      },
-            { label:'Applied',     value: new Date(a.createdAt).toLocaleDateString() },
-          ].map(r => (
-            <div key={r.label}>
-              <div style={{ fontSize:11, fontWeight:600, letterSpacing:'1px', textTransform:'uppercase', color:'var(--text-muted)', marginBottom:4 }}>{r.label}</div>
-              <div style={{ fontSize:14 }}>{r.value}</div>
+        <div className="admin-app-detail-card">
+          <div className="admin-app-header">
+            <div className="admin-app-artist-profile">
+              <div className="admin-app-avatar">
+                {initials}
+              </div>
+              <div className="admin-app-name-wrap">
+                <h2 className="admin-app-artist-name">{a.artistName}</h2>
+                <div className="admin-app-user-info">
+                  <span>@{a.user?.username}</span>
+                  <span className="dot">•</span>
+                  <span>{a.user?.email}</span>
+                </div>
+              </div>
             </div>
-          ))}
-        </div>
+            <div className="badge badge-pending-lg">Pending Review</div>
+          </div>
 
-        <div style={{ marginBottom:16 }}>
-          <div style={{ fontSize:11, fontWeight:600, letterSpacing:'1px', textTransform:'uppercase', color:'var(--text-muted)', marginBottom:8 }}>Artist Bio</div>
-          <div style={{ fontSize:14, color:'var(--text-secondary)', lineHeight:1.7, background:'rgba(255,255,255,0.03)', padding:'12px 14px', borderRadius:8 }}>{a.bio}</div>
-        </div>
+          <div className="admin-app-grid">
+            <div className="admin-app-main">
+              <div className="admin-app-section">
+                <h3 className="admin-app-section-title">Artist Information</h3>
+                <div className="admin-app-info-grid">
+                  <div className="info-item">
+                    <label>Real Name</label>
+                    <div>{a.realName}</div>
+                  </div>
+                  <div className="info-item">
+                    <label>Country / Region</label>
+                    <div>{a.country || 'Not specified'}</div>
+                  </div>
+                  <div className="info-item">
+                    <label>Primary Genre</label>
+                    <div className="genre-pill">{a.genre}</div>
+                  </div>
+                  <div className="info-item">
+                    <label>Applied On</label>
+                    <div>{new Date(a.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</div>
+                  </div>
+                </div>
+              </div>
 
-        <div style={{ marginBottom:16 }}>
-          <div style={{ fontSize:11, fontWeight:600, letterSpacing:'1px', textTransform:'uppercase', color:'var(--text-muted)', marginBottom:8 }}>Why Synith AI</div>
-          <div style={{ fontSize:14, color:'var(--text-secondary)', lineHeight:1.7, background:'rgba(255,255,255,0.03)', padding:'12px 14px', borderRadius:8 }}>{a.reason}</div>
-        </div>
+              <div className="admin-app-section">
+                <h3 className="admin-app-section-title">Artist Biography</h3>
+                <div className="admin-app-text-block">
+                  {a.bio || 'No biography provided.'}
+                </div>
+              </div>
 
-        {/* Social links */}
-        <div style={{ display:'flex', flexWrap:'wrap', gap:8, marginBottom:20 }}>
-          {a.facebookUrl   && <a href={a.facebookUrl}   target="_blank" rel="noreferrer" className="btn btn-ghost" style={{ fontSize:12, padding:'6px 14px' }}>f Facebook</a>}
-          {a.youtubeUrl    && <a href={a.youtubeUrl}    target="_blank" rel="noreferrer" className="btn btn-ghost" style={{ fontSize:12, padding:'6px 14px' }}>▶ YouTube</a>}
-          {a.soundcloudUrl && <a href={a.soundcloudUrl} target="_blank" rel="noreferrer" className="btn btn-ghost" style={{ fontSize:12, padding:'6px 14px' }}>☁ SoundCloud</a>}
-          {!a.facebookUrl && !a.youtubeUrl && !a.soundcloudUrl && (
-            <span style={{ fontSize:13, color:'var(--text-muted)' }}>No social links provided.</span>
-          )}
-        </div>
+              <div className="admin-app-section">
+                <h3 className="admin-app-section-title">Why Synith AI?</h3>
+                <div className="admin-app-text-block highlight">
+                  {a.reason || 'No reason provided.'}
+                </div>
+              </div>
+            </div>
 
-        {/* Admin note */}
-        <div className="form-group" style={{ marginBottom:20 }}>
-          <label className="form-label">Admin Note (optional — sent to artist)</label>
-          <textarea className="form-textarea" rows={2} placeholder="e.g. Welcome to Synith! or Please resubmit with more info."
-            value={note} onChange={e => setNote(e.target.value)} />
-        </div>
+            <div className="admin-app-side">
+              <div className="admin-app-section">
+                <h3 className="admin-app-section-title">Social Presence</h3>
+                <div className="admin-app-social-links">
+                  {a.facebookUrl && (
+                    <a href={a.facebookUrl} target="_blank" rel="noreferrer" className="social-link fb">
+                      <span className="social-icon">f</span> Facebook
+                    </a>
+                  )}
+                  {a.youtubeUrl && (
+                    <a href={a.youtubeUrl} target="_blank" rel="noreferrer" className="social-link yt">
+                      <span className="social-icon">▶</span> YouTube
+                    </a>
+                  )}
+                  {a.soundcloudUrl && (
+                    <a href={a.soundcloudUrl} target="_blank" rel="noreferrer" className="social-link sc">
+                      <span className="social-icon">☁</span> SoundCloud
+                    </a>
+                  )}
+                  {!a.facebookUrl && !a.youtubeUrl && !a.soundcloudUrl && (
+                    <div className="empty-socials">No social links provided.</div>
+                  )}
+                </div>
+              </div>
 
-        <div style={{ display:'flex', gap:10 }}>
-          <button className="btn btn-approve" style={{ padding:'10px 24px', fontSize:13 }} onClick={() => onAction(a.id, 'approve', note)}>✓ Approve Artist</button>
-          <button className="btn btn-reject"  style={{ padding:'10px 24px', fontSize:13 }} onClick={() => onAction(a.id, 'reject',  note)}>✗ Reject Application</button>
+              <div className="admin-app-section admin-app-actions-panel">
+                <h3 className="admin-app-section-title">Decision Tools</h3>
+                <div className="form-group">
+                  <label className="form-label">Review Note (Sent to Artist)</label>
+                  <textarea 
+                    className="form-textarea" 
+                    placeholder="Write a message to the artist..."
+                    value={note}
+                    onChange={e => setNote(e.target.value)}
+                  />
+                </div>
+                <div className="admin-app-action-buttons">
+                  <button className="btn btn-approve-lg" onClick={() => onAction(a.id, 'approve', note)}>
+                    Approve Artist
+                  </button>
+                  <button className="btn btn-reject-lg" onClick={() => onAction(a.id, 'reject', note)}>
+                    Decline Application
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="card fade-up">
-      <div className="card-title">📋 Pending Artist Applications</div>
-      {apps.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">✓</div>
-          <div className="empty-title">No pending applications</div>
-          <div className="empty-desc">All artist applications have been reviewed.</div>
-        </div>
-      ) : (
-        <table className="data-table">
-          <thead><tr><th>Artist Name</th><th>Username</th><th>Genre</th><th>Applied</th><th>Action</th></tr></thead>
-          <tbody>
-            {apps.map(a => (
-              <tr key={a.id}>
-                <td style={{ color:'var(--text-primary)', fontWeight:500 }}>{a.artistName}</td>
-                <td>{a.user?.username}</td>
-                <td>{a.genre}</td>
-                <td>{new Date(a.createdAt).toLocaleDateString()}</td>
-                <td>
-                  <button className="btn btn-ghost" style={{ padding:'6px 14px', fontSize:12 }}
-                    onClick={() => onSelect(a)}>View Details</button>
-                </td>
+    <div className="fade-up">
+      <div className="section-header">
+        <h2 className="section-title">📋 Artist Applications</h2>
+        <div className="badge badge-pending">{apps.length} Pending</div>
+      </div>
+
+      <div className="card">
+        {apps.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon">✓</div>
+            <div className="empty-title">No pending applications</div>
+            <div className="empty-desc">You're all caught up! All artists have been reviewed.</div>
+          </div>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Artist Name</th>
+                <th>Username</th>
+                <th>Genre</th>
+                <th>Applied</th>
+                <th></th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {apps.map(a => (
+                <tr key={a.id} onClick={() => onSelect(a)} style={{ cursor: 'pointer' }}>
+                  <td style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{a.artistName}</td>
+                  <td style={{ color: 'var(--text-secondary)' }}>@{a.user?.username}</td>
+                  <td><span className="genre-pill-sm">{a.genre}</span></td>
+                  <td>{new Date(a.createdAt).toLocaleDateString()}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <button className="btn btn-ghost" style={{ padding: '6px 14px', fontSize: 12 }}>
+                      Review Details
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   )
 }
