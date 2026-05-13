@@ -180,7 +180,7 @@ export default function Register() {
               {isArtist ? `Welcome, ${form.username}!` : 'Welcome to Synith AI'}
             </h2>
             <p className="welcome-text">
-              {isArtist 
+              {isArtist
                 ? "You're one step away from sharing your music. Let's set up your artist profile."
                 : "Your account has been created successfully. Ready to explore the future of music?"
               }
@@ -188,7 +188,7 @@ export default function Register() {
             <div className="welcome-loader">
               <div className="loader-bar"></div>
             </div>
-            <button 
+            <button
               className="welcome-btn"
               onClick={() => {
                 localStorage.setItem('token', regData.token)

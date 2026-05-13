@@ -331,7 +331,7 @@ function formatRelativeTime(dateStr) {
   const date = new Date(dateStr)
   const now = new Date()
   const seconds = Math.floor((now - date) / 1000)
-  
+
   if (seconds < 60) return 'now'
   const minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ago`
@@ -339,7 +339,7 @@ function formatRelativeTime(dateStr) {
   if (hours < 24) return `${hours}h ago`
   const days = Math.floor(hours / 24)
   if (days < 7) return `${days}d ago`
-  
+
   return date.toLocaleDateString()
 }
 
@@ -542,19 +542,45 @@ export default function UserDashboard() {
     } catch { }
   }
 
-  function dismissNotification(id) {
-    const notifToRemove = notifications.find(n => n.id === id)
-    setNotifications(prev => prev.filter(n => n.id !== id))
-    if (notifToRemove && !notifToRemove.isRead) {
-      setUnreadCount(prev => Math.max(0, prev - 1))
-    }
+  async function dismissNotification(id) {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/${id}`, {
+        method: 'DELETE', headers: authHdr()
+      })
+      if (res.ok) {
+        const notifToRemove = notifications.find(n => n.id === id)
+        setNotifications(prev => prev.filter(n => n.id !== id))
+        if (notifToRemove && !notifToRemove.isRead) {
+          setUnreadCount(prev => Math.max(0, prev - 1))
+        }
+      }
+    } catch { }
   }
 
-  function clearAllNotifications() {
-    const unreadInList = notifications.filter(n => !n.isRead).length
-    setNotifications([])
-    setUnreadCount(0)
-    showNotif('All notifications cleared', 'success')
+  async function clearAllNotifications() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications`, {
+        method: 'DELETE', headers: authHdr()
+      })
+      if (res.ok) {
+        setNotifications([])
+        setUnreadCount(0)
+        showNotif('All notifications cleared', 'success')
+      }
+    } catch { }
+  }
+
+  async function markAllRead() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/read-all`, {
+        method: 'PUT', headers: authHdr()
+      })
+      if (res.ok) {
+        setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
+        setUnreadCount(0)
+        showNotif('All notifications marked as read', 'success')
+      }
+    } catch { }
   }
 
 
@@ -887,6 +913,11 @@ export default function UserDashboard() {
                   <div className="notif-header">
                     <span>Notifications</span>
                     <div className="notif-header-actions">
+                      {notifications.some(n => !n.isRead) && (
+                        <button className="notif-clear-btn" onClick={markAllRead} title="Mark all as read" style={{ color: '#4cca7a' }}>
+                          ✓
+                        </button>
+                      )}
                       {notifications.length > 0 && (
                         <button className="notif-clear-btn" onClick={clearAllNotifications} title="Clear all notifications">
                           🗑
@@ -914,7 +945,7 @@ export default function UserDashboard() {
                             <div className="notif-item-msg">{n.message}</div>
                             <div className="notif-item-time">{formatRelativeTime(n.createdAt)}</div>
                           </div>
-                          <button className="notif-item-dismiss" onClick={(e) => {e.stopPropagation(); dismissNotification(n.id);}} title="Dismiss">
+                          <button className="notif-item-dismiss" onClick={(e) => { e.stopPropagation(); dismissNotification(n.id); }} title="Dismiss">
                             ✕
                           </button>
                         </div>
@@ -955,7 +986,7 @@ export default function UserDashboard() {
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
               onArtistClick={loadArtistProfile}
-              userPlaylists={playlist} onRefreshPlaylists={loadPlaylist}
+              userPlaylists={playlist} onRefreshPlaylists={() => { loadPlaylist(); loadPublicPlaylists(); }}
               following={followingList} />
 
           )}

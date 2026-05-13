@@ -3,30 +3,30 @@ import { useNavigate, Link } from 'react-router-dom'
 import '../styles/ArtistApply.css'
 
 const GENRES = [
-  'Pop','R&B / Soul','Hip Hop','Rock','Electronic / EDM','Jazz','Classical',
-  'Indie','Lo-Fi','K-Pop','OPM / Filipino','Reggae','Folk / Acoustic','Others'
+  'Pop', 'R&B / Soul', 'Hip Hop', 'Rock', 'Electronic / EDM', 'Jazz', 'Classical',
+  'Indie', 'Lo-Fi', 'K-Pop', 'OPM / Filipino', 'Reggae', 'Folk / Acoustic', 'Others'
 ]
 
 const STEPS = [
-  { num: 1, label: 'Identity'  },
+  { num: 1, label: 'Identity' },
   { num: 2, label: 'Your Music' },
-  { num: 3, label: 'Socials'  },
+  { num: 3, label: 'Socials' },
   { num: 4, label: 'Statement' },
 ]
 
 const EMPTY = {
-  realName:'', artistName:'', bio:'', genre:'', country:'',
-  facebookUrl:'', youtubeUrl:'', soundcloudUrl:'', reason:''
+  realName: '', artistName: '', bio: '', genre: '', country: '',
+  facebookUrl: '', youtubeUrl: '', soundcloudUrl: '', reason: ''
 }
 
 export default function ArtistApplyPage() {
   const navigate = useNavigate()
-  const [step, setStep]     = useState(1)
-  const [form, setForm]     = useState(EMPTY)
+  const [step, setStep] = useState(1)
+  const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
-  const [submitted, setSubmitted]   = useState(false)
-  const [serverMsg, setServerMsg]   = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [serverMsg, setServerMsg] = useState('')
 
   useEffect(() => {
     fetchPreviousApp()
@@ -43,15 +43,15 @@ export default function ArtistApplyPage() {
         if (data) {
           // Pre-fill form with old data so it's easier to fix/reapply
           setForm({
-            realName:      data.realName      || '',
-            artistName:    data.artistName    || '',
-            bio:           data.bio           || '',
-            genre:         data.genre         || '',
-            country:       data.country       || '',
-            facebookUrl:   data.facebookUrl   || '',
-            youtubeUrl:    data.youtubeUrl    || '',
+            realName: data.realName || '',
+            artistName: data.artistName || '',
+            bio: data.bio || '',
+            genre: data.genre || '',
+            country: data.country || '',
+            facebookUrl: data.facebookUrl || '',
+            youtubeUrl: data.youtubeUrl || '',
             soundcloudUrl: data.soundcloudUrl || '',
-            reason:        data.reason        || ''
+            reason: data.reason || ''
           })
         }
       }
@@ -63,12 +63,12 @@ export default function ArtistApplyPage() {
   function validate(s) {
     const e = {}
     if (s === 1) {
-      if (!form.realName.trim())   e.realName   = 'Required'
+      if (!form.realName.trim()) e.realName = 'Required'
       if (!form.artistName.trim()) e.artistName = 'Required'
     }
     if (s === 2) {
-      if (!form.bio.trim())   e.bio   = 'Required'
-      if (!form.genre)        e.genre = 'Select a genre'
+      if (!form.bio.trim()) e.bio = 'Required'
+      if (!form.genre) e.genre = 'Select a genre'
     }
     if (s === 4) {
       if (form.reason.trim().length < 40) e.reason = 'Please write at least 40 characters'
@@ -91,14 +91,14 @@ export default function ArtistApplyPage() {
       const token = localStorage.getItem('token')
       const res = await fetch('http://localhost:5000/api/artist/apply', {
         method: 'POST',
-        headers: { 'Content-Type':'application/json', Authorization:`Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(form)
       })
       const data = await res.json()
       if (res.ok) {
         // Update stored user to reflect pending status
         const stored = JSON.parse(localStorage.getItem('user') || '{}')
-        localStorage.setItem('user', JSON.stringify({ ...stored, role:'artist', artistStatus:'pending' }))
+        localStorage.setItem('user', JSON.stringify({ ...stored, role: 'artist', artistStatus: 'pending' }))
         setSubmitted(true)
       } else {
         setServerMsg(data.message || 'Submission failed.')
@@ -137,8 +137,8 @@ export default function ArtistApplyPage() {
         <div className="apply-header">
           <Link to="/" className="apply-logo">Synith AI</Link>
           <h1 className="apply-title">
-            {localStorage.getItem('user') && JSON.parse(localStorage.getItem('user')).artistStatus === 'rejected' 
-              ? 'Update Your Application' 
+            {localStorage.getItem('user') && JSON.parse(localStorage.getItem('user')).artistStatus === 'rejected'
+              ? 'Update Your Application'
               : 'Become an Artist'}
           </h1>
           <p className="apply-subtitle">
@@ -159,7 +159,7 @@ export default function ArtistApplyPage() {
             </div>
           ))}
           <div className="step-line">
-            <div className="step-line-fill" style={{ width: `${((step-1)/3)*100}%` }} />
+            <div className="step-line-fill" style={{ width: `${((step - 1) / 3) * 100}%` }} />
           </div>
         </div>
 
@@ -269,9 +269,9 @@ export default function ArtistApplyPage() {
 
               <div className="apply-fields">
                 {[
-                  { key:'facebookUrl',   icon:'f', label:'Facebook Page URL',    placeholder:'https://facebook.com/yourpage' },
-                  { key:'youtubeUrl',    icon:'▶', label:'YouTube Channel URL',  placeholder:'https://youtube.com/@yourchannel' },
-                  { key:'soundcloudUrl', icon:'☁', label:'SoundCloud Profile URL',placeholder:'https://soundcloud.com/yourprofile' },
+                  { key: 'facebookUrl', icon: 'f', label: 'Facebook Page URL', placeholder: 'https://facebook.com/yourpage' },
+                  { key: 'youtubeUrl', icon: '▶', label: 'YouTube Channel URL', placeholder: 'https://youtube.com/@yourchannel' },
+                  { key: 'soundcloudUrl', icon: '☁', label: 'SoundCloud Profile URL', placeholder: 'https://soundcloud.com/yourprofile' },
                 ].map(({ key, icon, label, placeholder }) => (
                   <div className="apply-field social-field" key={key}>
                     <label>{label}</label>

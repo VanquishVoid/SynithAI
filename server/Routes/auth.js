@@ -379,4 +379,26 @@ router.put("/notifications/read-all", verifyToken, async (req, res) => {
   }
 });
 
+router.delete("/notifications/:id", verifyToken, async (req, res) => {
+  try {
+    const notif = await Notification.findOne({
+      where: { id: req.params.id, userId: req.user.id },
+    });
+    if (!notif) return res.status(404).json({ message: "Notification not found." });
+    await notif.destroy();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+router.delete("/notifications", verifyToken, async (req, res) => {
+  try {
+    await Notification.destroy({ where: { userId: req.user.id } });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
 module.exports = router;

@@ -37,10 +37,10 @@ export default function Login() {
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
       localStorage.setItem("role", data.user.role);
-      
+
       // Redirect based on role
       const role = data.user.role;
-      
+
       if (role === "admin") {
         navigate("/admin");
       } else if (role === "artist") {
@@ -48,7 +48,7 @@ export default function Login() {
       } else {
         navigate("/home");
       }
-      
+
     } catch (err) {
       setError(err.message);
     } finally {

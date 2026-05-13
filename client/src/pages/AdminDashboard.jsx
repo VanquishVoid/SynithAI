@@ -4,24 +4,24 @@ import { useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
 
 const NAV = [
-  { icon: '⊞', label: 'Overview',      view: 'overview'   },
-  { icon: '📈', label: 'Analytics',     view: 'analytics'  },
-  { icon: '📋', label: 'Applications',  view: 'apps'       },
-  { icon: '♪', label: 'Song Reviews', view: 'songs'      },
-  { icon: '◉', label: 'All Users',     view: 'users'      },
+  { icon: '⊞', label: 'Overview', view: 'overview' },
+  { icon: '📈', label: 'Analytics', view: 'analytics' },
+  { icon: '📋', label: 'Applications', view: 'apps' },
+  { icon: '♪', label: 'Song Reviews', view: 'songs' },
+  { icon: '◉', label: 'All Users', view: 'users' },
 ]
 const BASE = 'http://localhost:5000'
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
-  const [view, setView]                   = useState('overview')
-  const [user, setUser]                   = useState(null)
-  const [stats, setStats]                 = useState({ users:0, artists:0, songs:0, pendingApps:0, pendingSongs:0 })
-  const [applications, setApplications]   = useState([])
-  const [pendingSongs, setPendingSongs]    = useState([])
-  const [allUsers, setAllUsers]           = useState([])
-  const [actionMsg, setActionMsg]         = useState('')
-  const [selectedApp, setSelectedApp]     = useState(null)
+  const [view, setView] = useState('overview')
+  const [user, setUser] = useState(null)
+  const [stats, setStats] = useState({ users: 0, artists: 0, songs: 0, pendingApps: 0, pendingSongs: 0 })
+  const [applications, setApplications] = useState([])
+  const [pendingSongs, setPendingSongs] = useState([])
+  const [allUsers, setAllUsers] = useState([])
+  const [actionMsg, setActionMsg] = useState('')
+  const [selectedApp, setSelectedApp] = useState(null)
 
   useEffect(() => {
     const stored = localStorage.getItem('user')
@@ -33,29 +33,29 @@ export default function AdminDashboard() {
   }, [navigate])
 
   const token = () => localStorage.getItem('token')
-  const hdr   = () => ({ Authorization: `Bearer ${token()}` })
+  const hdr = () => ({ Authorization: `Bearer ${token()}` })
 
   async function loadAll() {
     await Promise.all([fetchStats(), fetchApps(), fetchSongs(), fetchUsers()])
   }
 
   async function fetchStats() {
-    try { const r = await fetch(`${BASE}/api/admin/stats`, { headers: hdr() }); if (r.ok) setStats(await r.json()) } catch {}
+    try { const r = await fetch(`${BASE}/api/admin/stats`, { headers: hdr() }); if (r.ok) setStats(await r.json()) } catch { }
   }
   async function fetchApps() {
-    try { const r = await fetch(`${BASE}/api/admin/applications`, { headers: hdr() }); if (r.ok) setApplications(await r.json()) } catch {}
+    try { const r = await fetch(`${BASE}/api/admin/applications`, { headers: hdr() }); if (r.ok) setApplications(await r.json()) } catch { }
   }
   async function fetchSongs() {
-    try { const r = await fetch(`${BASE}/api/admin/pending-songs`, { headers: hdr() }); if (r.ok) setPendingSongs(await r.json()) } catch {}
+    try { const r = await fetch(`${BASE}/api/admin/pending-songs`, { headers: hdr() }); if (r.ok) setPendingSongs(await r.json()) } catch { }
   }
   async function fetchUsers() {
-    try { const r = await fetch(`${BASE}/api/admin/users`, { headers: hdr() }); if (r.ok) setAllUsers(await r.json()) } catch {}
+    try { const r = await fetch(`${BASE}/api/admin/users`, { headers: hdr() }); if (r.ok) setAllUsers(await r.json()) } catch { }
   }
 
   async function appAction(id, action, note = '') {
     try {
       const r = await fetch(`${BASE}/api/admin/applications/${id}/${action}`, {
-        method: 'POST', headers: { ...hdr(), 'Content-Type':'application/json' },
+        method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ note })
       })
       if (r.ok) {
@@ -63,7 +63,7 @@ export default function AdminDashboard() {
         setSelectedApp(null)
         fetchApps(); fetchStats(); fetchUsers()
       }
-    } catch {}
+    } catch { }
   }
 
   async function songAction(id, action, isDeleteRequest = false) {
@@ -82,7 +82,7 @@ export default function AdminDashboard() {
     try {
       const r = await fetch(url, { method, headers: hdr() })
       if (r.ok) { flash(isDeleteRequest && action === 'approve' ? 'Song deleted permanently.' : `Song ${action}d.`); fetchSongs(); fetchStats() }
-    } catch {}
+    } catch { }
   }
 
   function flash(msg) {
@@ -124,8 +124,8 @@ export default function AdminDashboard() {
               onClick={() => { setView(n.view); loadAll() }}>
               <span className="nav-icon">{n.icon}</span>
               {n.label}
-              {n.view === 'apps'  && applications.length > 0 && <NotifBadge count={applications.length} color="#e74c3c" />}
-              {n.view === 'songs' && pendingSongs.length  > 0 && <NotifBadge count={pendingSongs.length}  color="#ffaa44" />}
+              {n.view === 'apps' && applications.length > 0 && <NotifBadge count={applications.length} color="#e74c3c" />}
+              {n.view === 'songs' && pendingSongs.length > 0 && <NotifBadge count={pendingSongs.length} color="#ffaa44" />}
             </button>
           ))}
         </nav>
@@ -137,18 +137,18 @@ export default function AdminDashboard() {
             {view === 'profile' ? 'Admin Profile' : NAV.find(n => n.view === view)?.label}
           </span>
           <div className="topbar-right">
-            {actionMsg && <span style={{ fontSize:12, color:'#4cca7a', padding:'4px 12px', background:'rgba(80,200,120,0.1)', borderRadius:6 }}>{actionMsg}</span>}
-            <span className="badge badge-admin"><span className="badge-dot"/>Admin</span>
+            {actionMsg && <span style={{ fontSize: 12, color: '#4cca7a', padding: '4px 12px', background: 'rgba(80,200,120,0.1)', borderRadius: 6 }}>{actionMsg}</span>}
+            <span className="badge badge-admin"><span className="badge-dot" />Admin</span>
           </div>
         </header>
 
         <div className="dash-content">
           {view === 'overview' && <OverviewView stats={stats} applications={applications} pendingSongs={pendingSongs} onNav={setView} />}
           {view === 'analytics' && <AnalyticsView stats={stats} />}
-          {view === 'apps'     && <ApplicationsView apps={applications} onAction={appAction} selected={selectedApp} onSelect={setSelectedApp} />}
-          {view === 'songs'    && <SongReviewsView songs={pendingSongs} onAction={songAction} />}
-          {view === 'users'    && <AllUsersView users={allUsers} />}
-          {view === 'profile'  && <AdminProfileView user={user} onLogout={logout} onBack={() => setView('overview')} />}
+          {view === 'apps' && <ApplicationsView apps={applications} onAction={appAction} selected={selectedApp} onSelect={setSelectedApp} />}
+          {view === 'songs' && <SongReviewsView songs={pendingSongs} onAction={songAction} />}
+          {view === 'users' && <AllUsersView users={allUsers} />}
+          {view === 'profile' && <AdminProfileView user={user} onLogout={logout} onBack={() => setView('overview')} />}
         </div>
       </div>
     </div>
@@ -157,9 +157,11 @@ export default function AdminDashboard() {
 
 function NotifBadge({ count, color }) {
   return (
-    <span style={{ marginLeft:'auto', background:color, color:'#fff', borderRadius:'50%',
-      width:18, height:18, display:'flex', alignItems:'center', justifyContent:'center',
-      fontSize:10, fontWeight:700, flexShrink:0 }}>
+    <span style={{
+      marginLeft: 'auto', background: color, color: '#fff', borderRadius: '50%',
+      width: 18, height: 18, display: 'flex', alignItems: 'center', justifyContent: 'center',
+      fontSize: 10, fontWeight: 700, flexShrink: 0
+    }}>
       {count}
     </span>
   )
@@ -246,15 +248,15 @@ function OverviewView({ stats, applications, pendingSongs, onNav }) {
           <div className="welcome-title">Admin <span className="red">Control Panel</span></div>
           <div className="welcome-sub">Verify artist applications, review song submissions, and manage the platform.</div>
         </div>
-        <div style={{ fontSize:48, opacity:0.4 }}>⚙</div>
+        <div style={{ fontSize: 48, opacity: 0.4 }}>⚙</div>
       </div>
 
       <div className="stat-grid fade-up-1">
         {[
-          { label:'Total Users',     value: stats.users       || 0, sub:'registered accounts' },
-          { label:'Verified Artists',value: stats.artists     || 0, sub:'approved artists'    },
-          { label:'Published Songs', value: stats.songs       || 0, sub:'live on platform'    },
-          { label:'Pending Actions', value: (stats.pendingApps||0)+(stats.pendingSongs||0), sub:'need your review' },
+          { label: 'Total Users', value: stats.users || 0, sub: 'registered accounts' },
+          { label: 'Verified Artists', value: stats.artists || 0, sub: 'approved artists' },
+          { label: 'Published Songs', value: stats.songs || 0, sub: 'live on platform' },
+          { label: 'Pending Actions', value: (stats.pendingApps || 0) + (stats.pendingSongs || 0), sub: 'need your review' },
         ].map(s => (
           <div className="stat-card" key={s.label}>
             <div className="stat-label">{s.label}</div>
@@ -265,20 +267,20 @@ function OverviewView({ stats, applications, pendingSongs, onNav }) {
       </div>
 
       {applications.length > 0 && (
-        <div className="card fade-up-2" style={{ borderColor:'rgba(255,165,0,0.3)' }}>
+        <div className="card fade-up-2" style={{ borderColor: 'rgba(255,165,0,0.3)' }}>
           <div className="card-title">📋 Pending Artist Applications</div>
-          <p style={{ fontSize:13, color:'var(--text-secondary)', marginBottom:14 }}>
-            {applications.length} artist{applications.length>1?'s':''} waiting for your verification.
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
+            {applications.length} artist{applications.length > 1 ? 's' : ''} waiting for your verification.
           </p>
           <button className="btn btn-ghost" onClick={() => onNav('apps')}>Review Applications →</button>
         </div>
       )}
 
       {pendingSongs.length > 0 && (
-        <div className="card fade-up-3" style={{ borderColor:'var(--border-red)' }}>
+        <div className="card fade-up-3" style={{ borderColor: 'var(--border-red)' }}>
           <div className="card-title">♪ Songs Awaiting Review</div>
-          <p style={{ fontSize:13, color:'var(--text-secondary)', marginBottom:14 }}>
-            {pendingSongs.length} song{pendingSongs.length>1?'s':''} submitted and awaiting approval.
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 14 }}>
+            {pendingSongs.length} song{pendingSongs.length > 1 ? 's' : ''} submitted and awaiting approval.
           </p>
           <button className="btn btn-ghost" onClick={() => onNav('songs')}>Review Songs →</button>
         </div>
@@ -304,7 +306,7 @@ function ApplicationsView({ apps, onAction, selected, onSelect }) {
   if (selected) {
     const a = selected
     const initials = (a.artistName || a.user?.username || 'AR').slice(0, 2).toUpperCase()
-    
+
     return (
       <div className="fade-up">
         <div style={{ marginBottom: 20 }}>
@@ -399,8 +401,8 @@ function ApplicationsView({ apps, onAction, selected, onSelect }) {
                 <h3 className="admin-app-section-title">Decision Tools</h3>
                 <div className="form-group">
                   <label className="form-label">Review Note (Sent to Artist)</label>
-                  <textarea 
-                    className="form-textarea" 
+                  <textarea
+                    className="form-textarea"
                     placeholder="Write a message to the artist..."
                     value={note}
                     onChange={e => setNote(e.target.value)}
@@ -477,7 +479,7 @@ function SongReviewsView({ songs, onAction }) {
         <h2 className="section-title">♪ Song Reviews & Deletion Requests</h2>
         <div className="badge badge-pending">{songs.length} Pending</div>
       </div>
-      
+
       {songs.length === 0 ? (
         <div className="card">
           <div className="empty-state">
@@ -491,7 +493,7 @@ function SongReviewsView({ songs, onAction }) {
           {songs.map(s => {
             const artistInitials = (s.artist?.username || 'AR').slice(0, 2).toUpperCase();
             const artistAvatar = s.artist?.avatarPath ? `${BASE}/uploads/avatars/${s.artist.avatarPath}` : null;
-            
+
             return (
               <div key={s.id} className="song-review-card">
                 <div className="song-review-cover-wrap">
@@ -512,7 +514,7 @@ function SongReviewsView({ songs, onAction }) {
                         <span>Uploaded {new Date(s.createdAt).toLocaleDateString()}</span>
                       </div>
                     </div>
-                    
+
                     <div className="song-review-artist-top">
                       <div className="song-review-artist-avatar">
                         {artistAvatar ? <img src={artistAvatar} alt={s.artist?.username} /> : artistInitials}
@@ -562,7 +564,7 @@ function SongReviewsView({ songs, onAction }) {
 function AnalyticsView({ stats }) {
   const growth = stats.userGrowth || [];
   const maxGrowth = Math.max(...growth.map(g => g.count), 10);
-  
+
   // Simple SVG Line Chart generator
   const width = 1000;
   const height = 200;
@@ -596,7 +598,7 @@ function AnalyticsView({ stats }) {
         </div>
         <div className="stat-card-premium growth">
           <div className="stat-label">Platform Growth</div>
-          <div className="stat-value">+{growth[growth.length-1]?.count || 0}</div>
+          <div className="stat-value">+{growth[growth.length - 1]?.count || 0}</div>
           <div className="stat-sub">New users this month</div>
         </div>
       </div>
@@ -612,18 +614,18 @@ function AnalyticsView({ stats }) {
                   <stop offset="100%" stopColor="transparent" />
                 </linearGradient>
               </defs>
-              
+
               {/* Horizontal grid lines */}
               {[0, 0.25, 0.5, 0.75, 1].map(v => (
                 <line key={v} x1={padding} y1={padding + v * chartHeight} x2={width - padding} y2={padding + v * chartHeight} className="chart-axis" />
               ))}
 
               {/* Area */}
-              <polyline points={`${padding},${height-padding} ${points} ${width-padding},${height-padding}`} className="chart-area" />
-              
+              <polyline points={`${padding},${height - padding} ${points} ${width - padding},${height - padding}`} className="chart-area" />
+
               {/* Line */}
               <polyline points={points} className="chart-line" />
-              
+
               {/* Points */}
               {growth.map((g, i) => {
                 const x = padding + (i / (growth.length - 1 || 1)) * chartWidth;
@@ -669,12 +671,12 @@ function AllUsersView({ users }) {
           <tbody>
             {users.map(u => (
               <tr key={u.id}>
-                <td style={{ color:'var(--text-primary)', fontWeight:500 }}>{u.username}</td>
+                <td style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{u.username}</td>
                 <td>{u.email}</td>
                 <td><span className={`badge badge-${u.role}`}>{u.role}</span></td>
                 <td>
                   {u.role === 'artist'
-                    ? <span className={`badge badge-${u.artistStatus||'pending'}`}>{u.artistStatus||'pending'}</span>
+                    ? <span className={`badge badge-${u.artistStatus || 'pending'}`}>{u.artistStatus || 'pending'}</span>
                     : <span className="badge badge-active">Active</span>}
                 </td>
                 <td>{new Date(u.createdAt).toLocaleDateString()}</td>

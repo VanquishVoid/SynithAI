@@ -53,8 +53,7 @@ router.get("/public", async (req, res) => {
   try {
     const playlists = await Playlist.findAll({
       where: { 
-        visibility: "public",
-        userId: { [Op.ne]: req.user.id } 
+        visibility: "public"
       },
       include: [
         { model: User, as: "owner", attributes: ["username"] },
