@@ -14,6 +14,8 @@ const stripeRoutes = require("./Routes/stripe");
 const albumRoutes = require("./Routes/albums");
 const playlistRoutes = require("./Routes/playlist");
 const libraryRoutes = require("./Routes/library");
+const aiRoutes = require("./Routes/ai");
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -42,6 +44,8 @@ app.use("/api/stripe", stripeRoutes);
 app.use("/api/albums", albumRoutes);
 app.use("/api/playlist", playlistRoutes);
 app.use("/api/library", libraryRoutes);
+app.use("/api/ai", aiRoutes);
+
 
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 

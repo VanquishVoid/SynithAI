@@ -6,6 +6,8 @@ import '../styles/Player.css'
 const NAV = [
   { icon: '⊞', label: 'Home', view: 'home' },
   { icon: '♪', label: 'Browse', view: 'browse' },
+  { icon: '✦', label: 'For You', view: 'foryou' },
+  { icon: '◑', label: 'Mood', view: 'mood' },
   { icon: '♡', label: 'Library', view: 'library' },
   { icon: '◎', label: 'Profile', view: 'profile' },
   { icon: '★', label: 'Subscription', view: 'subscription' },
@@ -1010,6 +1012,16 @@ export default function UserDashboard() {
 
           {view === 'subscription' && (
             <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />
+          )}
+          {view === 'foryou' && (
+            <ForYouView isPremium={isPremium} onUpgrade={() => setView('subscription')} songs={songs} liked={liked}
+              onPlay={playSong} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
+              onRightClick={handleRightClick} onArtistClick={loadArtistProfile} />
+          )}
+          {view === 'mood' && (
+            <MoodView isPremium={isPremium} onUpgrade={() => setView('subscription')} songs={songs} liked={liked}
+              onPlay={playSong} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
+              onRightClick={handleRightClick} onArtistClick={loadArtistProfile} />
           )}
           {view === 'artist-profile' && (
             <ArtistProfileView
@@ -3393,6 +3405,326 @@ function ArtistProfileView({
           </section>
         )}
       </div>
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════
+   PREMIUM GATE FOR AI FEATURES
+   ════════════════════════════════════════════════════════ */
+function PremiumGate({ title, description, onUpgrade }) {
+  return (
+    <div className="premium-gate-container fade-up">
+      <div className="premium-gate-card">
+        <div className="premium-gate-icon">👑</div>
+        <h2 className="premium-gate-title">{title} is an Elite Feature</h2>
+        <p className="premium-gate-desc">{description}</p>
+        <button className="btn btn-premium premium-gate-btn" onClick={onUpgrade}>
+          👑 Upgrade to Elite
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════
+   FOR YOU VIEW (AI Recommendations)
+   ════════════════════════════════════════════════════════ */
+function ForYouView({ isPremium, onUpgrade, songs, liked, onPlay, onLike, currentSong, isPlaying, onRightClick, onArtistClick }) {
+  const [loading, setLoading] = useState(false)
+  const [hasGenerated, setHasGenerated] = useState(false)
+  const [recs, setRecs] = useState([])
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+
+  const fetchRecommendations = useCallback(async () => {
+    if (!isPremium) return
+    setLoading(true)
+    setError('')
+    try {
+      let likedSongIds = liked
+      if (!likedSongIds || likedSongIds.length === 0) {
+        const stored = localStorage.getItem('synith_liked')
+        if (stored) {
+          try {
+            likedSongIds = JSON.parse(stored)
+          } catch (e) {}
+        }
+      }
+
+      const res = await fetch(`${BASE}/api/ai/for-you`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHdr()
+        },
+        body: JSON.stringify({
+          likedSongIds,
+          allSongs: songs
+        })
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        setRecs(data.songs || [])
+        setReason(data.reason || '')
+        setHasGenerated(true)
+      } else {
+        const data = await res.json().catch(() => ({}))
+        setError(data.message || 'Failed to fetch recommendations.')
+      }
+    } catch (err) {
+      console.error(err)
+      setError('AI error')
+    } finally {
+      setLoading(false)
+    }
+  }, [isPremium, songs, liked])
+
+  if (!isPremium) {
+    return (
+      <PremiumGate
+        title="Personalized 'For You' Queue"
+        description="Let Synith AI analyze your favorite genres and artist tastes to craft a customized queue just for you."
+        onUpgrade={onUpgrade}
+      />
+    )
+  }
+
+  return (
+    <div className="fade-up">
+      {loading ? (
+        <div className="skeleton-grid">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+            <div key={i} className="skeleton-card">
+              <div className="skeleton-cover" />
+              <div className="skeleton-text title" style={{ animationDelay: `${i * 0.1}s` }} />
+              <div className="skeleton-text artist" style={{ animationDelay: `${i * 0.15}s` }} />
+              <div className="skeleton-text genre" style={{ animationDelay: `${i * 0.2}s` }} />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="card">
+          <div className="empty-state">
+            <div className="empty-icon">⚠️</div>
+            <div className="empty-title">AI Recommendation Error</div>
+            <div className="empty-desc">{error}</div>
+            <button className="btn btn-red" onClick={fetchRecommendations} style={{ marginTop: 16 }}>Retry</button>
+          </div>
+        </div>
+      ) : !hasGenerated ? (
+        <div className="ai-sphere-container fade-up">
+          <div className="ai-sphere-wrap" onClick={fetchRecommendations}>
+            <div className="ai-sphere-glow-layer" />
+            <div className="ai-sphere-ring ring-1" />
+            <div className="ai-sphere-ring ring-2" />
+            <div className="ai-sphere-core">
+              <span className="ai-sphere-symbol">✦</span>
+            </div>
+          </div>
+          <h3 className="ai-sphere-heading">Tap to Invoke Synith AI</h3>
+          <p className="ai-sphere-subtitle">
+            Let Gemini analyze your listening history, favorite artists, and genre tags to curate a personalized 8-track streaming queue.
+          </p>
+          <button className="btn btn-premium ai-sphere-btn" onClick={fetchRecommendations}>
+            ✦ Curate My Sound
+          </button>
+        </div>
+      ) : (
+        <>
+          {reason && (
+            <div className="welcome-banner ai-reason-banner fade-up">
+              <div>
+                <div className="welcome-title">{reason}</div>
+                <div className="welcome-sub">✦ Curated by Synith AI Gemini Engine</div>
+              </div>
+              <div style={{ fontSize: 40, opacity: 0.45 }}>✦</div>
+            </div>
+          )}
+
+          <div className="ai-refresh-row">
+            <button className="btn btn-ghost" onClick={fetchRecommendations} disabled={loading} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              ↻ Regenerate
+            </button>
+          </div>
+
+          {recs.length === 0 ? (
+            <div className="card">
+              <div className="empty-state">
+                <div className="empty-icon">🎵</div>
+                <div className="empty-title">No recommendations yet</div>
+                <div className="empty-desc">Make sure you have liked some songs first, or try refreshing.</div>
+              </div>
+            </div>
+          ) : (
+            <div className="songs-grid fade-up-1">
+              {recs.map(s => (
+                <SongCard
+                  key={s.id}
+                  song={s}
+                  onPlay={(song) => onPlay(song, recs)}
+                  onLike={onLike}
+                  liked={liked.includes(s.id)}
+                  isPlaying={currentSong?.id === s.id && isPlaying}
+                  onRightClick={onRightClick}
+                  onArtistClick={onArtistClick}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/* ════════════════════════════════════════════════════════
+   MOOD VIEW (AI Mood-Based Queue Builder)
+   ════════════════════════════════════════════════════════ */
+const MOODS = [
+  { id: 'Chill', emoji: '☕', title: 'Chill', desc: 'Relaxing, laid-back acoustic and lo-fi tracks.' },
+  { id: 'Hype', emoji: '🔥', title: 'Hype', desc: 'Upbeat, high-energy pop, rap, and indie rock.' },
+  { id: 'Focus', emoji: '📚', title: 'Focus', desc: 'Instrumental, ambient, and gentle focus tracks.' },
+  { id: 'Heartbreak', emoji: '💔', title: 'Heartbreak', desc: 'Emotional, sad ballads and heartbreak lyrics.' },
+  { id: 'Late Night', emoji: '🌙', title: 'Late Night', desc: 'Moody, deep, and atmospheric evening tunes.' },
+  { id: 'OPM Vibes', emoji: '🇵🇭', title: 'OPM Vibes', desc: 'Heartfelt independent OPM pop and folk.' }
+]
+
+function MoodView({ isPremium, onUpgrade, songs, liked, onPlay, onLike, currentSong, isPlaying, onRightClick, onArtistClick }) {
+  const [selectedMood, setSelectedMood] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [recs, setRecs] = useState([])
+  const [error, setError] = useState('')
+
+  const fetchMoodQueue = async (mood) => {
+    setSelectedMood(mood)
+    setLoading(true)
+    setError('')
+    try {
+      const res = await fetch(`${BASE}/api/ai/mood-queue`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHdr()
+        },
+        body: JSON.stringify({
+          mood,
+          allSongs: songs
+        })
+      })
+
+      if (res.ok) {
+        const data = await res.json()
+        setRecs(data.songs || [])
+      } else {
+        const data = await res.json().catch(() => ({}))
+        setError(data.message || 'Failed to generate mood queue.')
+      }
+    } catch (err) {
+      console.error(err)
+      setError('AI error')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  if (!isPremium) {
+    return (
+      <PremiumGate
+        title="Mood-Based Queue Builder"
+        description="Let Synith AI build the perfect soundscape for your mood. Click any mood to generate a custom 10-song playlist instantly."
+        onUpgrade={onUpgrade}
+      />
+    )
+  }
+
+  return (
+    <div className="fade-up">
+      <div className="section-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '20px 0 10px' }}>
+        <span className="section-title ai-sphere-heading" style={{ fontSize: '28px', marginBottom: 6 }}>SELECT YOUR VIBE</span>
+      </div>
+      
+      <div className="mood-badges-container">
+        {MOODS.map(m => {
+          const isActive = selectedMood === m.id
+          return (
+            <div
+              key={m.id}
+              className={`mood-badge-wrap ${isActive ? 'mood-badge-wrap-active' : ''}`}
+              onClick={() => fetchMoodQueue(m.id)}
+            >
+              <div className="mood-badge-circle">
+                <span>{m.emoji}</span>
+              </div>
+              <div className="mood-badge-label">{m.title}</div>
+            </div>
+          )
+        })}
+      </div>
+
+      {selectedMood && (
+        <div className="mood-active-desc-wrap fade-up">
+          <p className="mood-active-desc-text">
+            “{MOODS.find(m => m.id === selectedMood)?.desc}”
+          </p>
+        </div>
+      )}
+
+      {selectedMood && (
+        <div style={{ marginTop: 20 }} className="fade-up">
+          <div className="section-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span className="section-title">
+              {MOODS.find(m => m.id === selectedMood)?.emoji} {selectedMood} Queue
+            </span>
+            {loading && <div className="fs-lyrics-loading">Generating queue...</div>}
+          </div>
+
+          {loading ? (
+            <div className="skeleton-grid">
+              {[1, 2, 3, 4, 5].map(i => (
+                <div key={i} className="skeleton-card">
+                  <div className="skeleton-cover" />
+                  <div className="skeleton-text title" style={{ animationDelay: `${i * 0.1}s` }} />
+                  <div className="skeleton-text artist" style={{ animationDelay: `${i * 0.15}s` }} />
+                  <div className="skeleton-text genre" style={{ animationDelay: `${i * 0.2}s` }} />
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <div className="card">
+              <div className="empty-state">
+                <div className="empty-icon">⚠️</div>
+                <div className="empty-title">AI Error</div>
+                <div className="empty-desc">{error}</div>
+              </div>
+            </div>
+          ) : recs.length === 0 ? (
+            <div className="card">
+              <div className="empty-state">
+                <div className="empty-icon">🎵</div>
+                <div className="empty-title">No matching songs</div>
+                <div className="empty-desc">Try picking a different mood or upload more tracks to the catalog.</div>
+              </div>
+            </div>
+          ) : (
+            <div className="songs-grid fade-up-1">
+              {recs.map(s => (
+                <SongCard
+                  key={s.id}
+                  song={s}
+                  onPlay={(song) => onPlay(song, recs)}
+                  onLike={onLike}
+                  liked={liked.includes(s.id)}
+                  isPlaying={currentSong?.id === s.id && isPlaying}
+                  onRightClick={onRightClick}
+                  onArtistClick={onArtistClick}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

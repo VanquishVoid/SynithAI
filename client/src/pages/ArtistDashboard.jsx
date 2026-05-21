@@ -478,6 +478,45 @@ function UploadView({ isApproved, isPending, onDone }) {
   const [dragging, setDragging] = useState(false)
   const [step, setStep] = useState(1) // 1=drop, 2=details
 
+  const [aiWriting, setAiWriting] = useState(false)
+  const [aiWriteError, setAiWriteError] = useState('')
+
+  async function handleAIWriteDescription() {
+    setAiWriteError('')
+    if (!form.title?.trim() || !form.genre) {
+      setAiWriteError("Fill in title and genre first.")
+      return
+    }
+
+    setAiWriting(true)
+    try {
+      const res = await fetch(`${BASE}/api/ai/write-description`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${localStorage.getItem('token')}`
+        },
+        body: JSON.stringify({
+          title: form.title,
+          genre: form.genre,
+          roughDescription: form.description
+        })
+      })
+
+      const data = await res.json()
+      if (res.ok) {
+        setForm(p => ({ ...p, description: data.description || '' }))
+      } else {
+        setAiWriteError(data.message || 'AI error')
+      }
+    } catch (err) {
+      console.error(err)
+      setAiWriteError('AI error')
+    } finally {
+      setAiWriting(false)
+    }
+  }
+
   if (!isApproved) return (
     <div className="upload-locked">
       <div className="upload-locked-icon">🔒</div>
@@ -627,10 +666,32 @@ function UploadView({ isApproved, isPending, onDone }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Description</label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', marginBottom: 6 }}>
+                <label className="form-label" style={{ margin: 0 }}>Description</label>
+                <button
+                  type="button"
+                  className="btn btn-premium"
+                  style={{
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    height: 'auto',
+                    minHeight: '0',
+                    marginLeft: 'auto',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 4
+                  }}
+                  onClick={handleAIWriteDescription}
+                  disabled={aiWriting}
+                >
+                  {aiWriting && <span className="btn-loading-spinner" />}
+                  ✦ AI Write
+                </button>
+              </div>
               <textarea className="form-textarea" rows={3}
                 placeholder="Tell listeners what this song is about..."
                 value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} />
+              {aiWriteError && <div style={{ color: '#ff6b6b', fontSize: '11px', marginTop: 4 }}>{aiWriteError}</div>}
             </div>
 
             {msg && (
