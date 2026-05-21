@@ -46,6 +46,28 @@ async function enforcePremium(req, res, next) {
   }
 }
 
+async function allowPremiumOrArtist(req, res, next) {
+  try {
+    const user = await User.findByPk(req.user.id);
+    if (!user) {
+      return res.status(401).json({ message: "Invalid user. Please log in again." });
+    }
+
+    if (user.subscriptionStatus === "premium" || user.role === "artist") {
+      req.fullUser = user;
+      return next();
+    }
+
+    return res.status(403).json({
+      message: "This AI feature is Elite-only. Go Elite to unlock premium capabilities!",
+      code: "NOT_PREMIUM"
+    });
+  } catch (err) {
+    console.error("AI premium/artist check error:", err.message);
+    res.status(500).json({ message: "Server error checking permissions." });
+  }
+}
+
 /**
  * POST /api/ai/for-you
  * Body: { likedSongIds: [1,2,3], allSongs: [...] }
@@ -188,7 +210,7 @@ Guidance for moods:
  * Body: { title, genre, roughDescription }
  * Returns: { description }
  */
-router.post("/write-description", enforcePremium, async (req, res) => {
+router.post("/write-description", allowPremiumOrArtist, async (req, res) => {
   const { title, genre, roughDescription } = req.body;
 
   if (!title || !genre) {
