@@ -147,6 +147,11 @@ export default function ArtistDashboard() {
   const [currentQueue, setCurrentQueue] = useState([])
   const [liked, setLiked] = useState([])
 
+  // Notifications states
+  const [notifications, setNotifications] = useState([])
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [showNotifCenter, setShowNotifCenter] = useState(false)
+
   useEffect(() => {
     const stored = localStorage.getItem('user')
     if (!stored) { navigate('/login'); return }
@@ -157,8 +162,83 @@ export default function ArtistDashboard() {
     fetchSongs()
     fetchAlbums()
     fetchFollowers()
+    loadNotifications()
     setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
   }, [navigate])
+
+  useEffect(() => {
+    if (showNotifCenter) {
+      loadNotifications()
+    }
+  }, [showNotifCenter])
+
+  async function loadNotifications() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        const data = await res.json()
+        setNotifications(data)
+        setUnreadCount(data.filter(n => !n.isRead).length)
+      }
+    } catch (err) { console.error("Error loading notifications:", err) }
+  }
+
+  async function markRead(id) {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/${id}/read`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n))
+        setUnreadCount(prev => Math.max(0, prev - 1))
+      }
+    } catch { }
+  }
+
+  async function dismissNotification(id) {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/${id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        const notifToRemove = notifications.find(n => n.id === id)
+        setNotifications(prev => prev.filter(n => n.id !== id))
+        if (notifToRemove && !notifToRemove.isRead) {
+          setUnreadCount(prev => Math.max(0, prev - 1))
+        }
+      }
+    } catch { }
+  }
+
+  async function clearAllNotifications() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        setNotifications([])
+        setUnreadCount(0)
+      }
+    } catch { }
+  }
+
+  async function markAllRead() {
+    try {
+      const res = await fetch(`${BASE}/api/auth/notifications/read-all`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+      })
+      if (res.ok) {
+        setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
+        setUnreadCount(0)
+      }
+    } catch { }
+  }
 
   async function syncUser(currentUser) {
     try {
@@ -299,6 +379,58 @@ export default function ArtistDashboard() {
             {isPending && <span className="badge badge-pending"><span className="badge-dot" />Pending Review</span>}
             {isRejected && <span className="badge badge-rejected"><span className="badge-dot" />Not Approved</span>}
             {isIncomplete && <span className="badge badge-pending"><span className="badge-dot" />Profile Incomplete</span>}
+            <div style={{ position: 'relative' }}>
+              <button className="topbar-btn" onClick={() => setShowNotifCenter(!showNotifCenter)} title="Notifications">
+                <span style={{ fontSize: 20 }}>🔔</span>
+                {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
+              </button>
+              {showNotifCenter && (
+                <div className="notif-center">
+                  <div className="notif-header">
+                    <span>Notifications</span>
+                    <div className="notif-header-actions">
+                      {notifications.some(n => !n.isRead) && (
+                        <button className="notif-clear-btn" onClick={markAllRead} title="Mark all as read" style={{ color: '#4cca7a' }}>
+                          ✓
+                        </button>
+                      )}
+                      {notifications.length > 0 && (
+                        <button className="notif-clear-btn" onClick={clearAllNotifications} title="Clear all notifications">
+                          🗑
+                        </button>
+                      )}
+                      <button className="notif-close-btn" onClick={() => setShowNotifCenter(false)} title="Close">
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <div className="notif-list">
+                    {notifications.length === 0 ? (
+                      <div className="notif-empty">
+                        <div className="notif-empty-icon">🔔</div>
+                        <div>No notifications yet</div>
+                        <div className="notif-empty-sub">You're all caught up!</div>
+                      </div>
+                    ) : (
+                      notifications.map(n => (
+                        <div key={n.id} className={`notif-item ${n.isRead ? 'read' : 'unread'}`}
+                          onClick={() => { markRead(n.id); if (n.link) setView('songs'); setShowNotifCenter(false); }}>
+                          <div className="notif-item-icon">{getNotificationIcon(n.title)}</div>
+                          <div className="notif-item-content">
+                            <div className="notif-item-title">{n.title}</div>
+                            <div className="notif-item-msg">{n.message}</div>
+                            <div className="notif-item-time">{formatRelativeTime(n.createdAt)}</div>
+                          </div>
+                          <button className="notif-item-dismiss" onClick={(e) => { e.stopPropagation(); dismissNotification(n.id); }} title="Dismiss">
+                            ✕
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -337,6 +469,39 @@ export default function ArtistDashboard() {
       )}
     </div>
   )
+}
+
+/* ════════════════════════════════════════════════════════
+   NOTIFICATION CENTER HELPERS
+   ════════════════════════════════════════════════════════ */
+function formatRelativeTime(dateStr) {
+  const date = new Date(dateStr)
+  const now = new Date()
+  const seconds = Math.floor((now - date) / 1000)
+
+  if (seconds < 60) return 'now'
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  const days = Math.floor(hours / 24)
+  if (days < 7) return `${days}d ago`
+
+  return date.toLocaleDateString()
+}
+
+function getNotificationIcon(title) {
+  if (!title) return '📢'
+  const t = title.toLowerCase()
+  if (t.includes('follow')) return '👥'
+  if (t.includes('release') || t.includes('album') || t.includes('new')) return '🎵'
+  if (t.includes('update')) return '📝'
+  if (t.includes('like')) return '♡'
+  if (t.includes('comment')) return '💬'
+  if (t.includes('approve')) return '✅'
+  if (t.includes('reject')) return '❌'
+  if (t.includes('delet')) return '🗑️'
+  return '📢'
 }
 
 /* ─── OVERVIEW ─── */

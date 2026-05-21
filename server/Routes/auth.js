@@ -4,7 +4,9 @@ const jwt     = require("jsonwebtoken");
 const multer  = require("multer");
 const path    = require("path");
 const fs      = require("fs");
+const crypto  = require("crypto");
 const { User, Follower, Notification } = require("../models");
+const { sendPasswordResetEmail, sendVerificationEmail } = require("../services/mailer");
 
 const verifyToken = require("../middleware/auth");
 
@@ -51,31 +53,24 @@ router.post("/register", async (req, res) => {
 
     const hashed = await bcrypt.hash(password, 10);
 
+    const verificationToken = crypto.randomBytes(32).toString("hex");
+
     const newUser = await User.create({
       username,
       email,
       password:     hashed,
       role:         assignedRole,
       artistStatus: assignedRole === "artist" ? "pending" : null,
+      isVerified:   false,
+      verificationToken
     });
 
-    const token = jwt.sign(
-      { id: newUser.id, role: newUser.role },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
+    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+    const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
+    await sendVerificationEmail(newUser.email, verifyLink);
 
     return res.status(201).json({
-      message: "Account created successfully.",
-      token,
-      user: {
-        id:           newUser.id,
-        username:     newUser.username,
-        email:        newUser.email,
-        role:         newUser.role,
-        artistStatus: newUser.artistStatus,
-        createdAt:    newUser.createdAt,
-      },
+      message: "Account created successfully. Please check your email to verify your account.",
     });
   } catch (err) {
     console.error("─── REGISTER ERROR ───");
@@ -105,6 +100,14 @@ router.post("/login", async (req, res) => {
     const match = await bcrypt.compare(password, user.password);
     if (!match) {
       return res.status(401).json({ message: "Incorrect password." });
+    }
+
+    if (!user.isVerified) {
+      return res.status(403).json({ 
+        message: "Please verify your email address before logging in.",
+        requiresVerification: true,
+        email: user.email 
+      });
     }
 
     const token = jwt.sign(
@@ -397,6 +400,130 @@ router.delete("/notifications", verifyToken, async (req, res) => {
     await Notification.destroy({ where: { userId: req.user.id } });
     res.json({ success: true });
   } catch (err) {
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── FORGOT PASSWORD ──────────────────────────────────────────
+router.post("/forgot-password", async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ message: "Email is required." });
+
+  try {
+    const user = await User.findOne({ where: { email } });
+    if (!user) {
+      // Don't leak whether the email exists, just return success
+      return res.json({ message: "If that email exists, a reset link has been sent." });
+    }
+
+    const resetToken = crypto.randomBytes(32).toString("hex");
+    const hashedToken = crypto.createHash("sha256").update(resetToken).digest("hex");
+    
+    // Set expiry to 1 hour from now
+    const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000);
+
+    await user.update({ resetToken: hashedToken, resetTokenExpiry });
+
+    // Send email with unhashed token
+    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+    const resetLink = `${clientUrl}/reset-password/${resetToken}`;
+    
+    await sendPasswordResetEmail(user.email, resetLink);
+
+    res.json({ message: "If that email exists, a reset link has been sent." });
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── RESET PASSWORD ───────────────────────────────────────────
+router.post("/reset-password", async (req, res) => {
+  const { token, newPassword } = req.body;
+  
+  if (!token || !newPassword) {
+    return res.status(400).json({ message: "Token and new password are required." });
+  }
+
+  try {
+    const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+    
+    const { Op } = require("sequelize");
+    const user = await User.findOne({
+      where: {
+        resetToken: hashedToken,
+        resetTokenExpiry: { [Op.gt]: new Date() }
+      }
+    });
+
+    if (!user) {
+      return res.status(400).json({ message: "Invalid or expired reset token." });
+    }
+
+    const newHashedPassword = await bcrypt.hash(newPassword, 10);
+    
+    await user.update({
+      password: newHashedPassword,
+      resetToken: null,
+      resetTokenExpiry: null
+    });
+
+    res.json({ message: "Password has been successfully reset." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── VERIFY EMAIL ───────────────────────────────────────────────
+router.post("/verify-email", async (req, res) => {
+  const { token } = req.body;
+  if (!token) return res.status(400).json({ message: "Token is required." });
+
+  try {
+    const user = await User.findOne({ where: { verificationToken: token } });
+    if (!user) {
+      return res.status(400).json({ message: "Invalid or expired verification token." });
+    }
+
+    await user.update({
+      isVerified: true,
+      verificationToken: null
+    });
+
+    res.json({ message: "Email verified successfully." });
+  } catch (err) {
+    console.error("Verify email error:", err);
+    res.status(500).json({ message: "Server error." });
+  }
+});
+
+// ─── RESEND VERIFICATION EMAIL ──────────────────────────────────
+router.post("/resend-verification", async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ message: "Email is required." });
+
+  try {
+    const user = await User.findOne({ where: { email } });
+    
+    if (!user) {
+      return res.json({ message: "If that email exists, a verification link has been sent." });
+    }
+
+    if (user.isVerified) {
+      return res.status(400).json({ message: "This account is already verified." });
+    }
+
+    const verificationToken = crypto.randomBytes(32).toString("hex");
+    await user.update({ verificationToken });
+
+    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+    const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
+    await sendVerificationEmail(user.email, verifyLink);
+
+    res.json({ message: "A new verification link has been sent to your email." });
+  } catch (err) {
+    console.error("Resend verification error:", err);
     res.status(500).json({ message: "Server error." });
   }
 });

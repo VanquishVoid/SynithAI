@@ -4,6 +4,9 @@ import { useEffect } from 'react'
 import LandingPage        from './pages/LandingPage'
 import Login              from './pages/Login'
 import Register           from './pages/Register'
+import VerifyEmail        from './pages/VerifyEmail'
+import ForgotPassword     from './pages/ForgotPassword'
+import ResetPassword      from './pages/ResetPassword'
 import ArtistApplyPage    from './pages/ArtistApplyPage'
 import UserDashboard      from './pages/UserDashboard'
 import ArtistDashboard    from './pages/ArtistDashboard'
@@ -82,6 +85,9 @@ export default function App() {
         <Route path="/"         element={<PublicRoute><LandingPage /></PublicRoute>} />
         <Route path="/login"    element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
+        <Route path="/verify-email/:token" element={<PublicRoute><VerifyEmail /></PublicRoute>} />
+        <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
+        <Route path="/reset-password/:token" element={<PublicRoute><ResetPassword /></PublicRoute>} />
 
         {/* ── Auth required ── */}
         <Route path="/artist/apply" element={<AnyAuthRoute><ArtistApplyPage /></AnyAuthRoute>} />

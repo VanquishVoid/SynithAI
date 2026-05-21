@@ -15,6 +15,7 @@ const aiRoutes       = require("./Routes/ai");
 // Placeholders for routes you haven't built yet (prevents crashing)
 const albumRoutes    = require("./Routes/albums");
 const playlistRoutes = require("./Routes/playlist");
+const libraryRoutes  = require("./Routes/library");
 
 const app  = express();
 const PORT = process.env.PORT || 5000;
@@ -44,6 +45,7 @@ app.use("/api/stripe",   stripeRoutes);
 app.use("/api/ai",       aiRoutes);
 app.use("/api/albums",   albumRoutes);
 app.use("/api/playlist", playlistRoutes);
+app.use("/api/library",  libraryRoutes);
 
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 

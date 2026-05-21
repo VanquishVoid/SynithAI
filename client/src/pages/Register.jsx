@@ -9,7 +9,6 @@ export default function Register() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [showWelcome, setShowWelcome] = useState(false)
-  const [regData, setRegData] = useState(null)
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -35,21 +34,7 @@ export default function Register() {
       const data = await res.json()
       if (!res.ok) { setError(data.message || 'Registration failed.'); setLoading(false); return }
 
-      setRegData(data)
       setShowWelcome(true)
-
-      // Redirect after a short delay
-      setTimeout(() => {
-        if (!localStorage.getItem('token')) { // Only if not already set by button click
-          localStorage.setItem('token', data.token)
-          localStorage.setItem('user', JSON.stringify(data.user))
-          if (isArtist) {
-            navigate('/artist/apply')
-          } else {
-            navigate('/home')
-          }
-        }
-      }, 3500)
     } catch {
       setError('Cannot connect to server. Make sure the backend is running.')
     } finally { setLoading(false) }
@@ -175,28 +160,17 @@ export default function Register() {
       {showWelcome && (
         <div className="welcome-overlay">
           <div className="welcome-content">
-            <div className="welcome-icon">{isArtist ? '🎤' : '🎧'}</div>
-            <h2 className="welcome-title">
-              {isArtist ? `Welcome, ${form.username}!` : 'Welcome to Synith AI'}
-            </h2>
+            <div className="welcome-icon">✉️</div>
+            <h2 className="welcome-title">Check Your Email</h2>
             <p className="welcome-text">
-              {isArtist
-                ? "You're one step away from sharing your music. Let's set up your artist profile."
-                : "Your account has been created successfully. Ready to explore the future of music?"
-              }
+              We've sent a verification link to <strong>{form.email}</strong>. 
+              Please click the link in the email to verify your account before logging in.
             </p>
-            <div className="welcome-loader">
-              <div className="loader-bar"></div>
-            </div>
             <button
               className="welcome-btn"
-              onClick={() => {
-                localStorage.setItem('token', regData.token)
-                localStorage.setItem('user', JSON.stringify(regData.user))
-                navigate(isArtist ? '/artist/apply' : '/home')
-              }}
+              onClick={() => navigate('/login')}
             >
-              Get Started
+              Go to Login
             </button>
           </div>
         </div>

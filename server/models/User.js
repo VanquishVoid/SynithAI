@@ -90,6 +90,32 @@ module.exports = (sequelize) => {
         defaultValue: null,
         field: "last_reset_date",
       },
+      // ── Password Reset ──────────────────────────────────────
+      resetToken: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        defaultValue: null,
+        field: "reset_token",
+      },
+      resetTokenExpiry: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        defaultValue: null,
+        field: "reset_token_expiry",
+      },
+      // ── Email Verification ────────────────────────────────────
+      isVerified: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false,
+        allowNull: false,
+        field: "is_verified",
+      },
+      verificationToken: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        defaultValue: null,
+        field: "verification_token",
+      },
     },
     {
       tableName: "users",

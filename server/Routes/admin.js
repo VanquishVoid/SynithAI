@@ -147,7 +147,7 @@ router.get("/pending-songs", async (req, res) => {
     const { Op } = require("sequelize");
     const songs = await Song.findAll({
       where: { status: { [Op.or]: ["pending", "delete_requested"] } },
-      include: [{ model: User, as: "artist", attributes: ["username"] }],
+      include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }],
       order: [["createdAt", "ASC"]],
     });
     res.json(songs);
@@ -167,6 +167,15 @@ router.post("/song/:id/approve", async (req, res) => {
     
     const wasPending = song.status === "pending";
     await song.update({ status: "approved", adminNote: req.body.note || null });
+
+    // Notify the artist
+    await Notification.create({
+      userId: song.artistId,
+      type: "song_approved",
+      title: "Song Approved!",
+      message: `Your song "${song.title}" has been approved by the admin.${req.body.note ? ` Note: "${req.body.note}"` : ""}`,
+      link: "/artist/dashboard?view=songs"
+    });
 
     // Notify followers if it was just published
     if (wasPending) {
@@ -200,6 +209,16 @@ router.post("/song/:id/reject", async (req, res) => {
     if (!song) return res.status(404).json({ message: "Song not found." });
 
     await song.update({ status: "rejected", adminNote: req.body.note || "Song review rejected." });
+
+    // Notify the artist
+    await Notification.create({
+      userId: song.artistId,
+      type: "song_rejected",
+      title: "Song Rejected",
+      message: `Your song "${song.title}" was not approved.${req.body.note ? ` Reason: "${req.body.note}"` : ""}`,
+      link: "/artist/dashboard?view=songs"
+    });
+
     res.json({ message: "Song rejected." });
   } catch (err) {
     console.error("Admin reject song error:", err.message);
@@ -212,7 +231,7 @@ router.get("/delete-requests", async (req, res) => {
   try {
     const songs = await Song.findAll({
       where: { status: "delete_requested" },
-      include: [{ model: User, as: "artist", attributes: ["username"] }],
+      include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }],
       order: [["updatedAt", "ASC"]],
     });
     res.json(songs);
@@ -230,6 +249,16 @@ router.post("/song/:id/reject-delete", async (req, res) => {
     
     // Set back to approved or pending depending on preference, usually approved
     await song.update({ status: "approved", adminNote: req.body.note || "Deletion request rejected." });
+
+    // Notify the artist
+    await Notification.create({
+      userId: song.artistId,
+      type: "delete_rejected",
+      title: "Delete Request Rejected",
+      message: `Your request to delete "${song.title}" was rejected by the admin. The song remains active.${req.body.note ? ` Note: "${req.body.note}"` : ""}`,
+      link: "/artist/dashboard?view=songs"
+    });
+
     res.json({ message: "Deletion request rejected. Song is now active." });
   } catch (err) {
     console.error("Admin reject delete error:", err.message);
@@ -300,7 +329,20 @@ router.delete("/song/:id", async (req, res) => {
       if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
     }
 
+    const artistId = song.artistId;
+    const songTitle = song.title;
+
     await song.destroy();
+
+    // Notify the artist
+    await Notification.create({
+      userId: artistId,
+      type: "song_deleted",
+      title: "Song Deleted",
+      message: `Your song "${songTitle}" has been deleted by the admin.`,
+      link: "/artist/dashboard?view=songs"
+    });
+
     res.json({ message: "Song deleted." });
   } catch (err) {
     console.error("Admin delete song error:", err.message);

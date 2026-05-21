@@ -1233,6 +1233,23 @@ function HomeView({
 }) {
   const recent = [...songs].slice(0, 6)
   const popular = [...songs].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 6)
+  const allPopular = [...songs]
+    .filter(s => (s.plays || 0) >= 10)
+    .sort((a, b) => (b.plays || 0) - (a.plays || 0))
+    .slice(0, 50)
+
+  const topStreamedAlbum = {
+    id: 'top-streamed-album',
+    title: 'Most Streamed Songs',
+    artist: { username: 'Synith AI Charts' },
+    tracks: allPopular.map((s, i) => ({
+      id: `ts-${s.id}`,
+      songId: s.id,
+      song: s,
+      trackNo: i + 1
+    })),
+    coverPath: 'top_streamed.jpg'
+  }
 
   return (
     <>
@@ -1285,6 +1302,16 @@ function HomeView({
               </div>
             </div>
           )}
+
+          <div className="fade-up-1" style={{ marginBottom: 32 }}>
+            <div className="section-header"><span className="section-title">🏆 Top Charts</span></div>
+            <div className="songs-grid">
+              <AlbumCard
+                album={topStreamedAlbum}
+                onClick={() => onOpenAlbum(topStreamedAlbum)}
+              />
+            </div>
+          </div>
 
           <div className="fade-up-2">
             <div className="section-header"><span className="section-title">🔥 New Releases</span></div>
@@ -2015,11 +2042,11 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
                   {isPlaying && trackSongs.some(s => s.id === currentSong?.id) ? '⏸ Pause' : '▶ Play All'}
                 </button>
               )}
-              {selected.userId !== user?.id && (
+              {selected.userId !== user?.id && selected.id !== 'top-streamed-album' && (
                 <button className={`player-like ${savedPlaylists.includes(selected.id) ? 'liked' : ''}`}
                   style={{ fontSize: 24 }}
                   title={savedPlaylists.includes(selected.id) ? "Remove from Library" : "Add to Library"}
-                  onClick={() => onSavePlaylist(selected.id)}>
+                  onClick={() => onSavePlaylist(selected.id, isAlbum ? 'album' : 'playlist')}>
                   {savedPlaylists.includes(selected.id) ? '♥' : '♡'}
                 </button>
               )}
