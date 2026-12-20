@@ -3,7 +3,7 @@ const client = process.env.GEMINI_API_KEY ? new GoogleGenerativeAI(process.env.G
 
 async function generateText(prompt) {
   if (!client) throw new Error('Gemini is not configured')
-  for (const model of ['gemini-2.5-flash','gemini-2.5-flash-lite']) {
+  for (const model of ['gemini-3.1-flash-lite','gemini-flash-latest']) {
     try {
       const generator = client.getGenerativeModel({model}, {timeout:8000})
       const result = await generator.generateContent(prompt)

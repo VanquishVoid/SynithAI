@@ -82,6 +82,7 @@ function streamUrl(filename) {
 }
 // Existing local media still works. If absent, fetch only the requested bytes from the private bucket.
 const { pipeline } = require('node:stream/promises')
+const partial = require('./catalog/partialRecording')
 const mimeOverrides = new Map(require('./catalog/releases.json')
   .flatMap(album=>album.tracks).filter(track=>track.mime).map(track=>[track.filePath,track.mime]))
 function serve(folder) {
@@ -92,7 +93,13 @@ function serve(folder) {
     if (folder === 'songs') res.setHeader('Cache-Control','private, no-store')
     else res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox")
     res.setHeader('X-Content-Type-Options','nosniff')
-    if (fs.existsSync(path.join(options.root,filename))) {
+    const localPath = path.join(options.root,filename)
+    const exists = fs.existsSync(localPath)
+    if (folder === 'songs' && filename === partial.filename) {
+      if (!exists && !req.app.locals.synithStorage) return res.sendStatus(404)
+      return partial.deliver(req, res, exists ? localPath : null, req.app.locals.synithStorage).catch(next)
+    }
+    if (exists) {
       if (folder === 'songs' && mimeOverrides.has(filename)) res.type(mimeOverrides.get(filename))
       return res.sendFile(filename,options)
     }

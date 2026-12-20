@@ -14,10 +14,65 @@ const router = express.Router();
 // ─── Multer for avatar uploads ────────────────────────────────
 const avatarUpload = uploader('avatars', false)
 
-router.post(['/register','/resend-verification','/forgot-password'], (req,res,next) => {
-  if (require('../environment').services.mail) return next()
-  res.status(503).json({message:'Email delivery is not configured.'})
-})
+const validToken = token => typeof token === 'string' && /^[a-f0-9]{64}$/.test(token)
+const digest = token => crypto.createHash('sha256').update(token).digest('hex')
+const verificationDigest = token => 'sha256:' + digest(token)
+const mailLink = (path,token) =>
+  (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, '') + '/' + path + '/' + token
+
+// Suppress double clicks without invalidating a link that's still in transit.
+const sending = new Set()
+async function sendLink(user, reset) {
+  const key = (reset ? 'reset:' : 'verify:') + user.id
+  if (sending.has(key)) return
+  sending.add(key)
+  const cooldown = setTimeout(() => sending.delete(key), 60000)
+  cooldown.unref()
+  const token = crypto.randomBytes(32).toString('hex')
+  const fields = reset
+    ? {resetToken: digest(token), resetTokenExpiry: new Date(Date.now() + 3600000)}
+    : {verificationToken: verificationDigest(token)}
+  const previous = reset
+    ? {resetToken: user.resetToken, resetTokenExpiry: user.resetTokenExpiry}
+    : {verificationToken: user.verificationToken}
+  try {
+    const [changed] = await User.update(fields, {where: {id:user.id, ...previous, ...(!reset && {isVerified:false})}})
+    if (!changed) return
+    const accepted = reset
+      ? await sendPasswordResetEmail(user.email, mailLink('reset-password', token))
+      : await sendVerificationEmail(user.email, mailLink('verify-email', token))
+    if (accepted) return
+    // A rejected request must not revoke an earlier link or undo a concurrent redemption.
+    await User.update(previous, {where:{id:user.id, ...fields}})
+    clearTimeout(cooldown)
+    sending.delete(key)
+  } catch (error) {
+    clearTimeout(cooldown)
+    sending.delete(key)
+    throw error
+  }
+}
+
+async function requestLink(req, res, reset) {
+  if (!require('../environment').services.mail) {
+    return res.status(503).json({message:'Email delivery is not configured.'})
+  }
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim() : ''
+  if (!email) return res.status(400).json({message:'Email is required.'})
+  try {
+    const user = await User.findOne({where: {email, catalogOnly:false}})
+    if (user && (reset || !user.isVerified)) await sendLink(user, reset)
+    res.json({message: reset
+      ? 'If the account exists, check your inbox for a reset link. You can retry in one minute.'
+      : 'If the account needs verification, check your inbox for a link. You can retry in one minute.'})
+  } catch (error) {
+    console.error('Account email error',error.name)
+    res.status(500).json({message:'Please try again later.'})
+  }
+}
+
+router.post('/resend-verification', (req,res) => requestLink(req,res,false))
+router.post('/forgot-password', (req,res) => requestLink(req,res,true))
 
 // ─── REGISTER ────────────────────────────────────────────────
 router.post("/register", async (req, res) => {
@@ -39,7 +94,7 @@ router.post("/register", async (req, res) => {
 
     const hashed = await bcrypt.hash(password, 10);
 
-    const verificationToken = crypto.randomBytes(32).toString("hex");
+    const verificationToken = require("../environment").services.mail ? crypto.randomBytes(32).toString("hex") : null;
 
     const newUser = await User.create({
       username,
@@ -48,16 +103,15 @@ router.post("/register", async (req, res) => {
       role:         assignedRole,
       artistStatus: assignedRole === "artist" ? "pending" : null,
       isVerified:   false,
-      verificationToken
+      verificationToken: verificationToken ? verificationDigest(verificationToken) : null
     });
 
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
-    if (!await sendVerificationEmail(newUser.email, verifyLink)) return res.status(503).json({message:"Verification mail unavailable. Retry via Login → Resend verification."});
-
-    return res.status(201).json({
-      message: "Account created successfully. Please check your email to verify your account.",
-    });
+    // The account is ready even if SMTP is slow or unavailable.
+    if (verificationToken) {
+      const link = mailLink('verify-email',verificationToken)
+      void sendVerificationEmail(newUser.email, link);
+    }
+    return res.status(201).json({ message: "Account created. You can sign in now." });
   } catch (err) {
     console.error("─── REGISTER ERROR ───");
     console.error("Name:   ", err.name);
@@ -88,7 +142,7 @@ router.post("/login", async (req, res) => {
       return res.status(401).json({ message: "Incorrect password." });
     }
 
-    if (!user.isVerified) {
+    if (user.role === "admin" && !user.isVerified) {
       return res.status(403).json({ 
         message: "Please verify your email address before logging in.",
         requiresVerification: true,
@@ -110,6 +164,7 @@ router.post("/login", async (req, res) => {
         username:     user.username,
         email:        user.email,
         role:         user.role,
+        isVerified:   user.isVerified,
         artistStatus: user.artistStatus,
         avatarPath:   user.avatarPath   || null,
         bio:          user.bio          || null,
@@ -404,49 +459,16 @@ router.delete("/notifications", verifyToken, async (req, res) => {
   }
 });
 
-// ─── FORGOT PASSWORD ──────────────────────────────────────────
-router.post("/forgot-password", async (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ message: "Email is required." });
-
-  try {
-    const user = await User.findOne({ where: { email, catalogOnly: false } });
-    if (!user) {
-      // Don't leak whether the email exists, just return success
-      return res.json({ message: "If the account exists, check your inbox. If no link arrives, retry later." });
-    }
-
-    const resetToken = crypto.randomBytes(32).toString("hex");
-    const hashedToken = crypto.createHash("sha256").update(resetToken).digest("hex");
-    
-    // Set expiry to 1 hour from now
-    const resetTokenExpiry = new Date(Date.now() + 60 * 60 * 1000);
-
-    await user.update({ resetToken: hashedToken, resetTokenExpiry });
-
-    // Send email with unhashed token
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    const resetLink = `${clientUrl}/reset-password/${resetToken}`;
-    
-    await sendPasswordResetEmail(user.email, resetLink);
-
-    res.json({ message: "If the account exists, check your inbox. If no link arrives, retry later." });
-  } catch (err) {
-    console.error("Forgot password error:", err);
-    res.status(500).json({ message: "Server error." });
-  }
-});
-
 // ─── RESET PASSWORD ───────────────────────────────────────────
 router.post("/reset-password", async (req, res) => {
   const { token, newPassword } = req.body;
   
-  if (!token || typeof newPassword !== 'string' || newPassword.length < 6) {
+  if (!validToken(token) || typeof newPassword !== 'string' || newPassword.length < 6) {
     return res.status(400).json({ message: "Token and new password are required." });
   }
 
   try {
-    const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
+    const hashedToken = digest(token);
     
     const { Op } = require("sequelize");
     const user = await User.findOne({
@@ -471,62 +493,28 @@ router.post("/reset-password", async (req, res) => {
 
     res.json({ message: "Password has been successfully reset." });
   } catch (err) {
-    console.error("Reset password error:", err);
+    console.error("Reset password error:", err.name);
     res.status(500).json({ message: "Server error." });
   }
 });
 
 // ─── VERIFY EMAIL ───────────────────────────────────────────────
 router.post("/verify-email", async (req, res) => {
-  const { token } = req.body;
-  if (!token) return res.status(400).json({ message: "Token is required." });
-
-  try {
-    const user = await User.findOne({ where: { verificationToken: token, catalogOnly: false } });
-    if (!user) {
-      return res.status(400).json({ message: "Invalid or expired verification token." });
-    }
-
-    await user.update({
-      isVerified: true,
-      verificationToken: null
-    });
-
-    res.json({ message: "Email verified successfully." });
-  } catch (err) {
-    console.error("Verify email error:", err);
-    res.status(500).json({ message: "Server error." });
+  const token = req.body?.token
+  if (!validToken(token)) {
+    return res.status(400).json({message:'Invalid verification link.'})
   }
-});
-
-// ─── RESEND VERIFICATION EMAIL ──────────────────────────────────
-router.post("/resend-verification", async (req, res) => {
-  const { email } = req.body;
-  if (!email) return res.status(400).json({ message: "Email is required." });
-
   try {
-    const user = await User.findOne({ where: { email, catalogOnly: false } });
-    
-    if (!user) {
-      return res.json({ message: "If that email exists, a verification link has been sent." });
-    }
-
-    if (user.isVerified) {
-      return res.status(400).json({ message: "This account is already verified." });
-    }
-
-    const verificationToken = crypto.randomBytes(32).toString("hex");
-    await user.update({ verificationToken });
-
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
-    if (!await sendVerificationEmail(user.email, verifyLink)) return res.status(503).json({message:"Verification mail unavailable. Retry via Login → Resend verification."});
-
-    res.json({ message: "A new verification link has been sent to your email." });
-  } catch (err) {
-    console.error("Resend verification error:", err);
-    res.status(500).json({ message: "Server error." });
+    // Previously issued links used raw tokens. New records contain only a tagged digest.
+    const [changed] = await User.update({isVerified:true, verificationToken:null}, {
+      where: {verificationToken:[verificationDigest(token),token], catalogOnly:false, isVerified:false}
+    })
+    if (!changed) return res.status(400).json({message:'Invalid or already used verification link.'})
+    res.json({message:'Email verified successfully.'})
+  } catch (error) {
+    console.error('Verify email error',error.name)
+    res.status(500).json({message:'Please try again later.'})
   }
-});
+})
 
 module.exports = router;

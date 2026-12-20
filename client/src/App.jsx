@@ -85,9 +85,11 @@ export default function App() {
         <Route path="/"         element={<PublicRoute><LandingPage /></PublicRoute>} />
         <Route path="/login"    element={<PublicRoute><Login /></PublicRoute>} />
         <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-        <Route path="/verify-email/:token" element={<PublicRoute><VerifyEmail /></PublicRoute>} />
         <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
         <Route path="/reset-password/:token" element={<PublicRoute><ResetPassword /></PublicRoute>} />
+
+        {/* Verification links also work for users who have already signed in. */}
+        <Route path="/verify-email/:token" element={<VerifyEmail />} />
 
         {/* ── Auth required ── */}
         <Route path="/artist/apply" element={<AnyAuthRoute><ArtistApplyPage /></AnyAuthRoute>} />

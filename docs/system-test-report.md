@@ -1,8 +1,24 @@
 # SynithAI system test report
 
+## Deployment rehearsal · 20 December 2026
+
+Tested the staged app in a separate directory without developer environment files. See [deployment instructions](deployment.md) for host settings and rollout checks.
+
+| Check | Result |
+| --- | --- |
+| Clean build | Passed with Node 24.24.0 and 26.14.0 on Windows. Vite built the client and the server ran with production dependencies. npm warned that dottie 2.0.7 is deprecated. |
+| Automated checks | 24 server tests, one client test and one production routing test passed on both runtimes. Client lint passed. The production dependency audits for root, client and server reported zero known vulnerabilities at test time. |
+| Production HTTP | Express served the React app, assets, authentication links and Stripe return routes. Missing API, media and private file paths returned 404. Authenticated routes rejected missing tokens. |
+| Browser | The compiled app used a loopback listener, disposable PostgreSQL and local media. Signup, immediate login, reload, Standard lock and disabled billing passed at 390 × 844. The simulated billing recovery check passed against local Vite. Elite playback passed 45 track transitions and 90 lyric seeks, plus delayed responses and rewind. |
+| PostgreSQL and media | Repeated migrations passed on a disposable database. The Neon production read-only check found six migrations, 45 approved tracks, 16 published releases, six approved artists and one verified admin. All 45 signed range reads and cover checks passed against development storage. |
+| Provider connections | The development SMTP login, Genius search and Gemini model listing succeeded. Stripe reported an active PHP 199 monthly sandbox Price and an enabled local endpoint. No mail was sent or card charged during this rehearsal. |
+| Pending hosted checks | No public host, Linux CI result, production bucket playback, hosted email delivery, AI generation or hosted Checkout was verified in this run. Review the existing linked Stripe customer and rotate shared credentials before opening public access. |
+
+## Earlier runs
+
 20 December 2026 · Working tree based on 13c5038 · Windows · Node 26.14 · PostgreSQL 17.12 · Microsoft Edge
 
-**Local development is working with Neon.** The web client and API started together using the root dev script. SMTP, Stripe and Gemini credentials are pending. Live delivery, charging and AI quality remain unverified.
+**Earlier test run.** The web client and API started together using the root dev script. SMTP, Stripe and Gemini credentials are pending. Live delivery, charging and AI quality remain unverified.
 
 ## Follow-up results
 
@@ -12,7 +28,7 @@
 | Pending tracks | The [previous playback failure](qa/pending.png) was reproduced. Following the fix, [the album hides the pending track](qa/after.png) and the playlist hides it too. Automated checks cover likes, track counts, public collections, reapproval, deletion review and publishing with no eligible tracks. |
 | Mobile staff pages | The [admin overview](qa/adminOverview390.png), [review page](qa/adminReview.png) and [artist overview](qa/artistOverview390.png) fit 390 × 844. The five navigation views in each dashboard had no page overflow at 390 and 1440 pixels. Wide tables scroll inside the card. |
 | Playlist validation | Blank names and names over 100 Unicode code points return 400. The tests verify the 100-character boundary and preservation of the previous image and visibility. |
-| Email and billing | The local app shows unavailability ahead of registration, recovery or purchase when settings are missing. Tested local SMTP delivery and failure, verification, reset, signed Stripe events, duplicate delivery, failed and recovered subscriptions, cancellation, checkout, portal and plan access with test doubles. No real emails or charges. |
+| Email and billing | The original run checked missing settings for registration, recovery and purchase. Tested local SMTP delivery and failure, verification, reset, signed Stripe events, duplicate delivery, failed and recovered subscriptions, cancellation, checkout, portal and plan access with test doubles. No real emails or charges. |
 | Recommendations | With Gemini unavailable, an Elite fixture received ten catalog mood matches and eight personalized recommendations. The artist used a local description draft. The browser issued two simulated voice requests, and next, shuffle and loop worked. Provider responses and outages were simulated in automated tests. |
 
 ## Scope
@@ -124,7 +140,7 @@ npm --prefix server audit
 npm --prefix client audit
 ```
 
-The route table records one run. The browser checks and disabled-service checks were separate from the automated suite. For the read-only production media verification, confirm the selected Neon branch and bucket against the [recovery guide](neon-catalog.md) before running the following commands. The media verifier downloads covers and audio ranges.
+The route table records a historical run before optional email verification. Current listener and artist registrations return 201 when mail delivery fails. Sign-in succeeds before verification with the correct credentials. Admins still require verification. The browser checks and disabled-service checks were separate from the automated suite. For the read-only production media verification, confirm the selected Neon branch and bucket against the [recovery guide](neon-catalog.md) before running the following commands. The media verifier downloads covers and audio ranges.
 
 ```powershell
 node server/catalog/run.js production status

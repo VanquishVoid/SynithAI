@@ -24,7 +24,8 @@ router.post("/create-checkout-session", verifyToken, async (req, res) => {
     let customerId = user.stripeCustomerId;
     if (!customerId) {
       const customer = await stripe.customers.create({
-        email: user.email, name: user.username,
+        ...(user.isVerified ? {email: user.email} : {}),
+        name: user.username,
         metadata: { userId: String(user.id) },
       }, {idempotencyKey:'synith-customer-'+user.id});
       customerId = customer.id;
@@ -116,16 +117,17 @@ router.post("/portal", verifyToken, async (req, res) => {
 });
 
 // ─── POST /api/stripe/webhook ────────────────────────────────
-// Raw body already applied in server.js before express.json()
+// Raw body is preserved in app.js before express.json().
 router.post("/webhook", async (req, res) => {
   const sig = req.headers["stripe-signature"];
   let event;
   try {
     event = stripe.webhooks.constructEvent(req.body, sig, process.env.STRIPE_WEBHOOK_SECRET);
-  } catch (err) {
-    console.error("Webhook sig failed:", err.message);
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+  } catch {
+    return res.status(400).send('Invalid webhook signature')
   }
+  const live = /^(sk|rk)_live_/.test(process.env.STRIPE_SECRET_KEY)
+  if (event.livemode !== live) return res.status(400).send('Unexpected webhook mode')
 
   try {
     const object = event.data.object

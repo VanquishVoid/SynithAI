@@ -72,6 +72,22 @@ app.get('/api/services', (_,res) => res.json({
 app.get("/api/health", (_, res) => res.json({ status: "ok" }));
 
 
+// Optional same-origin deployment. Vite continues to serve local development.
+if (process.env.SERVE_CLIENT === 'true') {
+  const path = require('node:path')
+  const dist = path.resolve(__dirname, '../client/dist')
+  const index = path.join(dist, 'index.html')
+  require('node:fs').accessSync(index)
+  app.use(express.static(dist, {index: false, redirect: false}))
+  app.get('*', (req, res, next) => {
+    if (/^\/(api|uploads|assets)(\/|$)/i.test(req.path) ||
+        req.path.split('/').some(segment => segment.startsWith('.')) ||
+        path.extname(req.path) || !req.accepts('html')) return next()
+    res.set('Cache-Control', 'no-cache')
+    res.sendFile(index)
+  })
+}
+
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err)
   if (err.name === 'MulterError' || err.status === 400) return res.status(400).json({message:'Check the file format and size or request body.'})

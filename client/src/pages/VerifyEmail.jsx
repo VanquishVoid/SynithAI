@@ -25,7 +25,7 @@ export default function VerifyEmail() {
         if (res.ok) {
           setStatus('success')
           setMessage(data.message)
-          setTimeout(() => navigate('/login'), 3500)
+          setTimeout(() => navigate('/login', { replace: true }), 3500)
         } else {
           setStatus('error')
           setMessage(data.message || 'Verification failed.')
@@ -69,7 +69,7 @@ export default function VerifyEmail() {
             <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🎉</div>
             <h1 className="auth-title">Email Verified!</h1>
             <p className="auth-subtitle">Thank you for verifying your email address.</p>
-            <div className="auth-success">{message} Redirecting to login...</div>
+            <div className="auth-success">{message} Redirecting...</div>
           </>
         )}
 
@@ -80,7 +80,7 @@ export default function VerifyEmail() {
             <p className="auth-subtitle">We couldn't verify your email address.</p>
             <div className="auth-error">{message}</div>
             <button className="auth-btn" onClick={() => navigate('/login')} style={{ marginTop: '2rem' }}>
-              Return to Login
+              Continue
             </button>
           </>
         )}

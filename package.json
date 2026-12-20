@@ -4,7 +4,9 @@
   "private": true,
   "scripts": {
     "install-all": "npm install && cd client && npm install && cd ../server && npm install",
-    "dev": "concurrently \"cd client && npm run dev\" \"cd server && npm run dev\""
+    "build": "npm --prefix client ci --include=dev && npm --prefix client run build && npm --prefix server ci --omit=dev",
+    "start": "node server/server.js",
+    "dev": "node server/dev/start.js"
   },
   "devDependencies": {
     "concurrently": "^9.0.0"

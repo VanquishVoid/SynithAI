@@ -1,14 +1,15 @@
+const partial = require('../catalog/partialRecording')
 const {serve, streamUrl, stream} = require('../media')
 // ─────────────────────────────────────────────────────────────
 // Routes/songs.js
 // Ticketed streaming + protected song listing + usage enforcement
-// + Genius lyrics scraper (replaces Musixmatch)
+// Elite lyrics and optional Genius song links
 // ─────────────────────────────────────────────────────────────
 
 const express     = require("express");
 
 const axios       = require("axios");
-const cheerio     = require("cheerio");
+
 const verifyToken = require("../middleware/auth");
 const { Song, User } = require("../models");
 
@@ -18,38 +19,30 @@ const router = express.Router();
 const FREE_DAILY_LIMIT = 20;
 const FREE_SKIP_LIMIT  = 6;
 
-async function fetchGeniusLyrics(artist, title) {
+const providerOptions = {timeout: 5000, maxRedirects: 0, maxContentLength: 2 * 1024 * 1024}
+const cleanLyrics = value => typeof value === 'string' ? value.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : ''
+
+const findLrcLyrics = require('../services/lrclib')
+
+async function findGeniusUrl(artist, title) {
   const token = process.env.GENIUS_ACCESS_TOKEN
   if (!token) return null
-
-  const query = `${artist} ${title}`.trim()
-  const searchUrl = `https://api.genius.com/search?q=${encodeURIComponent(query)}`
-  const searchRes = await axios.get(searchUrl, {
-    headers: { Authorization: `Bearer ${token}` },
-    timeout: 10000,
-  })
-
-  const hits = searchRes.data?.response?.hits || []
-  if (!hits.length) return null
-
-  const match = hits.find(hit => {
-    const artistName = hit.result?.primary_artist?.name || ''
-    const trackTitle = hit.result?.title || ''
-    return artistName.toLowerCase().includes(artist.toLowerCase()) || trackTitle.toLowerCase().includes(title.toLowerCase())
-  }) || hits[0]
-
-  const pageUrl = match.result?.url
-  if (!pageUrl) return null
-
-  const pageRes = await axios.get(pageUrl, { timeout: 10000 })
-  const $ = cheerio.load(pageRes.data)
-
-  let lyrics = $('.lyrics').text().trim()
-  if (!lyrics) {
-    lyrics = $('[data-lyrics-container="true"]').map((i, el) => $(el).text().trim()).get().join('\n').replace(/\n{2,}/g, '\n\n').trim()
+  try {
+    const {data} = await axios.get('https://api.genius.com/search', {
+      params: {q: artist + ' ' + title},
+      headers: {Authorization: 'Bearer ' + token},
+      ...providerOptions
+    })
+    const match = data.response.hits.find(({result}) =>
+      result?.primary_artist?.name?.toLowerCase() === artist.toLowerCase() &&
+      result.title?.toLowerCase() === title.toLowerCase())
+    if (!match) return null
+    const url = new URL(match.result.url)
+    if (url.origin !== 'https://genius.com' || url.username || url.password) return null
+    return url.href
+  } catch {
+    return null
   }
-
-  return lyrics || null
 }
 
 router.get('/stream/:filename',stream)
@@ -81,73 +74,53 @@ router.get("/lyrics", async (req, res) => {
     return res.status(403).json({ message: "Lyrics are available for Elite members only.", code: "NOT_PREMIUM" });
   }
 
-  if (req.query.songId) {
+  res.set('Cache-Control', 'private, no-store')
+  let duration, filePath
+  const respond = body => res.json(filePath === partial.filename ? {...body, partial: true} : body)
+  let {artist, title, songId} = req.query
+  if (songId !== undefined) {
+    if (typeof songId !== 'string' || !/^[1-9]\d{0,9}$/.test(songId) || Number(songId) > 2147483647) {
+      return res.status(400).json({message: 'Invalid song ID.'})
+    }
     try {
       const song = await Song.unscoped().findOne({
-        where:{id:req.query.songId,status:'approved'},attributes:['lyrics']
+        where: {id: songId, status: 'approved'}, attributes: ['lyrics', 'title', 'duration', 'filePath'],
+        include: [{model: User, as: 'artist', attributes: ['username']}]
       })
-      if (song?.lyrics) return res.json({lyrics:song.lyrics,source:'artist'})
-    } catch { return res.status(500).json({message:'Cannot load lyrics.'}) }
+      if (!song) return res.status(404).json({message: 'Song not found.'})
+      filePath = song.filePath
+      if (song.lyrics?.trim()) return respond({lyrics: song.lyrics.trim(), source: 'artist'})
+      artist = song.artist?.username
+      title = song.title
+      duration = song.duration
+    } catch {
+      return res.status(500).json({message: 'Cannot load lyrics.'})
+    }
   }
-  const { artist = "", title = "" } = req.query;
-  if (!title.trim() || !artist.trim()) {
-    return res.status(400).json({ message: "Both artist and title are required." });
+  if (typeof artist !== 'string' || typeof title !== 'string' ||
+      !artist.trim() || !title.trim() || artist.length > 200 || title.length > 200) {
+    return res.status(400).json({message: 'Both artist and title are required.'})
   }
+  artist = artist.trim()
+  title = title.replace(/\s*[(\[][^)\]]*\b(official|lyrics|video|explicit|feat\.)[^)\]]*[)\]]/gi, '')
+    .replace(/\s+feat\..*/i, '').trim() || title.trim()
 
+  if (songId) {
+    const lyrics = await findLrcLyrics(artist, title, duration, filePath)
+    if (lyrics) return respond({lyrics, title, artist, source: 'lrclib'})
+  }
+  const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`
   try {
-    const url = `https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`;
-    console.log(`[Lyrics] Fetching: ${url}`);
-
-    const response = await axios.get(url, { timeout: 8000 });
-
-    if (!response.data?.lyrics) {
-      const fallbackLyrics = await fetchGeniusLyrics(artist, title)
-      if (fallbackLyrics) {
-        console.log(`[Lyrics] Genius fallback success — ${fallbackLyrics.length} chars`)
-        return res.json({
-          lyrics: fallbackLyrics,
-          title,
-          artist,
-          source: "genius",
-        })
-      }
-      return res.json({ lyrics: null, message: "No lyrics found." });
-    }
-
-    const lyricsText = response.data.lyrics
-      .replace(/\r\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim();
-
-    console.log(`[Lyrics] Success — ${lyricsText.length} chars`);
-    return res.json({
-      lyrics: lyricsText,
-      title,
-      artist,
-      source: "lyrics.ovh",
-    });
-
-  } catch (err) {
-    console.error("[Lyrics] Error:", err.message);
-    const fallbackLyrics = await fetchGeniusLyrics(artist, title).catch(fallbackErr => {
-      console.error("[Lyrics] Genius fallback failed:", fallbackErr?.message || fallbackErr)
-      return null
-    })
-    if (fallbackLyrics) {
-      console.log(`[Lyrics] Genius fallback success — ${fallbackLyrics.length} chars`)
-      return res.json({
-        lyrics: fallbackLyrics,
-        title,
-        artist,
-        source: "genius",
-      })
-    }
-    if (err.response?.status === 404) {
-      return res.json({ lyrics: null, message: "Lyrics not found for this track." });
-    }
-    return res.json({ lyrics: null, message: "Lyrics not available for this track." });
+    const {data} = await axios.get(url, providerOptions)
+    const lyrics = cleanLyrics(data?.lyrics)
+    if (lyrics) return respond({lyrics, title, artist, source: 'lyrics.ovh'})
+  } catch {
+    // Try a Genius song link when in-player lyrics are unavailable.
   }
-});
+
+  const geniusUrl = await findGeniusUrl(artist, title)
+  return respond({lyrics: null, geniusUrl, message: 'Lyrics not available for this track.'})
+})
 
 // Serialize updates for each listener so concurrent requests share the same allowance.
 const {sequelize} = require('../models')
