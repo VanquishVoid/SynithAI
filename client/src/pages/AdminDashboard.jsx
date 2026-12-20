@@ -1,7 +1,9 @@
+import { BASE } from '../config'
 
-import { useEffect, useState } from 'react'
+import { useEffectEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
+import '../styles/StaffMobile.css'
 
 const NAV = [
   { icon: '⊞', label: 'Overview', view: 'overview' },
@@ -10,12 +12,11 @@ const NAV = [
   { icon: '♪', label: 'Song Reviews', view: 'songs' },
   { icon: '◉', label: 'All Users', view: 'users' },
 ]
-const BASE = 'http://localhost:5000'
 
 export default function AdminDashboard() {
   const navigate = useNavigate()
   const [view, setView] = useState('overview')
-  const [user, setUser] = useState(null)
+  const [user] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [stats, setStats] = useState({ users: 0, artists: 0, songs: 0, pendingApps: 0, pendingSongs: 0 })
   const [applications, setApplications] = useState([])
   const [pendingSongs, setPendingSongs] = useState([])
@@ -23,14 +24,14 @@ export default function AdminDashboard() {
   const [actionMsg, setActionMsg] = useState('')
   const [selectedApp, setSelectedApp] = useState(null)
 
-  useEffect(() => {
+  const initialize = useEffectEvent(() => {
     const stored = localStorage.getItem('user')
     if (!stored) { navigate('/login'); return }
     const parsed = JSON.parse(stored)
     if (parsed.role !== 'admin') { navigate('/login'); return }
-    setUser(parsed)
     loadAll()
-  }, [navigate])
+  })
+  useEffect(() => { initialize() }, [navigate])
 
   const token = () => localStorage.getItem('token')
   const hdr = () => ({ Authorization: `Bearer ${token()}` })
@@ -40,16 +41,16 @@ export default function AdminDashboard() {
   }
 
   async function fetchStats() {
-    try { const r = await fetch(`${BASE}/api/admin/stats`, { headers: hdr() }); if (r.ok) setStats(await r.json()) } catch { }
+    try { const r = await fetch(`${BASE}/api/admin/stats`, { headers: hdr() }); if (r.ok) setStats(await r.json()) } catch (error) { console.warn('Operation failed', error.message) }
   }
   async function fetchApps() {
-    try { const r = await fetch(`${BASE}/api/admin/applications`, { headers: hdr() }); if (r.ok) setApplications(await r.json()) } catch { }
+    try { const r = await fetch(`${BASE}/api/admin/applications`, { headers: hdr() }); if (r.ok) setApplications(await r.json()) } catch (error) { console.warn('Operation failed', error.message) }
   }
   async function fetchSongs() {
-    try { const r = await fetch(`${BASE}/api/admin/pending-songs`, { headers: hdr() }); if (r.ok) setPendingSongs(await r.json()) } catch { }
+    try { const r = await fetch(`${BASE}/api/admin/pending-songs`, { headers: hdr() }); if (r.ok) setPendingSongs(await r.json()) } catch (error) { console.warn('Operation failed', error.message) }
   }
   async function fetchUsers() {
-    try { const r = await fetch(`${BASE}/api/admin/users`, { headers: hdr() }); if (r.ok) setAllUsers(await r.json()) } catch { }
+    try { const r = await fetch(`${BASE}/api/admin/users`, { headers: hdr() }); if (r.ok) setAllUsers(await r.json()) } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function appAction(id, action, note = '') {
@@ -63,7 +64,7 @@ export default function AdminDashboard() {
         setSelectedApp(null)
         fetchApps(); fetchStats(); fetchUsers()
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function songAction(id, action, isDeleteRequest = false) {
@@ -82,7 +83,7 @@ export default function AdminDashboard() {
     try {
       const r = await fetch(url, { method, headers: hdr() })
       if (r.ok) { flash(isDeleteRequest && action === 'approve' ? 'Song deleted permanently.' : `Song ${action}d.`); fetchSongs(); fetchStats() }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   function flash(msg) {
@@ -101,7 +102,7 @@ export default function AdminDashboard() {
   const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
 
   return (
-    <div className="dash-shell">
+    <div className="dash-shell staff-shell">
       <aside className="sidebar">
         <div className="sidebar-logo">
           <div className="sidebar-logo-row">
@@ -531,7 +532,7 @@ function SongReviewsView({ songs, onAction }) {
                     <audio
                       controls
                       style={{ width: '100%', height: 36, accentColor: '#e74c3c' }}
-                      src={`${BASE}/api/songs/stream/${s.filePath}`}
+                      src={`${BASE}${s.streamUrl}`}
                     />
                   </div>
 
@@ -593,7 +594,7 @@ function AnalyticsView({ stats }) {
         </div>
         <div className="stat-card-premium revenue">
           <div className="stat-label">Monthly Revenue</div>
-          <div className="stat-value">₱{((stats.revenue || 0) * 56).toLocaleString()}</div>
+          <div className="stat-value">₱{(stats.revenue || 0).toLocaleString()}</div>
           <div className="stat-sub">Estimated earnings</div>
         </div>
         <div className="stat-card-premium growth">

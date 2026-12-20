@@ -6,7 +6,7 @@ module.exports = (sequelize) => {
     userId:      { type: DataTypes.INTEGER, allowNull: false },
     name:        { type: DataTypes.STRING(100), allowNull: false },
     description: { type: DataTypes.TEXT, allowNull: true },
-    visibility:  { type: DataTypes.ENUM("public","private"), defaultValue: "private" },
+    visibility:  { type: DataTypes.STRING(10), validate: { isIn: [["public","private"]] }, defaultValue: "private" },
     coverPath:   { type: DataTypes.STRING, allowNull: true },
   }, { tableName: "playlists", timestamps: true });
 };

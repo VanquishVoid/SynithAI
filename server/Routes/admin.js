@@ -1,3 +1,4 @@
+const {commitUploads, removeMedia, uploader, streamUrl} = require('../media')
 // ─────────────────────────────────────────────────────────────
 // Routes/admin.js
 // All admin-only API endpoints.
@@ -5,9 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 
 const express     = require("express");
-const multer      = require("multer");
-const path        = require("path");
-const fs          = require("fs");
+
 const verifyToken = require("../middleware/auth");      // JWT check  → ../middleware/auth.js
 const adminOnly   = require("../middleware/adminOnly"); // Role check → ../middleware/adminOnly.js
 const { User, Song, ArtistApplication, AlbumSong, PlaylistSong, Follower, Notification } = require("../models");
@@ -15,22 +14,7 @@ const { User, Song, ArtistApplication, AlbumSong, PlaylistSong, Follower, Notifi
 const router = express.Router();
 
 // ─── Multer storage config ────────────────────────────────────
-const coversDir = path.join(__dirname, "..", "uploads", "covers");
-if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, coversDir),
-  filename: (req, file, cb) => {
-    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, unique + path.extname(file.originalname).toLowerCase());
-  },
-});
-const upload = multer({
-  storage,
-  fileFilter: (req, file, cb) => {
-    file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only."), false);
-  },
-});
+const upload = uploader('covers', false)
 
 // Apply both guards to every route in this file
 router.use(verifyToken);
@@ -41,7 +25,7 @@ router.get("/stats", async (req, res) => {
   try {
     const { Op, fn, col } = require("sequelize");
     
-    const totalUsers   = await User.count();
+    const totalUsers   = await User.count({where:{catalogOnly:false}});
     const totalArtists = await User.count({ where: { role: "artist", artistStatus: "approved" } });
     const totalSongs   = await Song.count({ where: { status: "approved" } });
     const pendingApps  = await ArtistApplication.count({ where: { status: "pending" } });
@@ -51,7 +35,7 @@ router.get("/stats", async (req, res) => {
     // Subscription Stats
     const totalSubscribers = await User.count({ where: { subscriptionStatus: { [Op.ne]: "free" } } });
     const activePremium    = await User.count({ where: { subscriptionStatus: "premium" } });
-    const estimatedRevenue = activePremium * 9.99;
+    const estimatedRevenue = activePremium * 199;
 
     // Growth Data (last 6 months)
     const sixMonthsAgo = new Date();
@@ -63,7 +47,7 @@ router.get("/stats", async (req, res) => {
         [fn("DATE_TRUNC", "month", col("created_at")), "month"],
         [fn("COUNT", col("id")), "count"]
       ],
-      where: { createdAt: { [Op.gte]: sixMonthsAgo } },
+      where: { catalogOnly:false, createdAt: { [Op.gte]: sixMonthsAgo } },
       group: [fn("DATE_TRUNC", "month", col("created_at"))],
       order: [[fn("DATE_TRUNC", "month", col("created_at")), "ASC"]],
       raw: true
@@ -150,7 +134,7 @@ router.get("/pending-songs", async (req, res) => {
       include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }],
       order: [["createdAt", "ASC"]],
     });
-    res.json(songs);
+    res.json(songs.map(song => ({...song.toJSON(),streamUrl:streamUrl(song.filePath)})));
   } catch (err) {
     console.error("Admin /pending-songs error:", err.message);
     res.status(500).json({ message: "Server error." });
@@ -247,8 +231,10 @@ router.post("/song/:id/reject-delete", async (req, res) => {
     const song = await Song.findByPk(req.params.id);
     if (!song) return res.status(404).json({ message: "Song not found." });
     
-    // Set back to approved or pending depending on preference, usually approved
-    await song.update({ status: "approved", adminNote: req.body.note || "Deletion request rejected." });
+    const [changed] = await Song.update({status:'approved',adminNote:req.body.note || 'Deletion request rejected.'},{
+      where:{id:song.id,status:'delete_requested'}
+    })
+    if (!changed) return res.status(409).json({message:'No open deletion request.'})
 
     // Notify the artist
     await Notification.create({
@@ -270,6 +256,7 @@ router.post("/song/:id/reject-delete", async (req, res) => {
 router.get("/users", async (req, res) => {
   try {
     const users = await User.findAll({
+      where: { catalogOnly:false },
       attributes: ["id", "username", "email", "role", "artistStatus", "createdAt"],
       order: [["createdAt", "DESC"]],
     });
@@ -285,7 +272,6 @@ router.put("/song/:id", upload.single("cover"), async (req, res) => {
   try {
     const song = await Song.findByPk(req.params.id);
     if (!song) {
-      if (req.file) fs.unlinkSync(req.file.path);
       return res.status(404).json({ message: "Song not found." });
     }
 
@@ -294,18 +280,14 @@ router.put("/song/:id", upload.single("cover"), async (req, res) => {
     if (genre !== undefined) song.genre = genre || null;
     if (description !== undefined) song.description = description || null;
 
-    if (req.file) {
-      if (song.coverPath) {
-        const oldPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-      }
-      song.coverPath = req.file.filename;
-    }
-
-    await song.save();
+    const previousImage = song.coverPath
+    const saved = await commitUploads(req,res,()=>{
+      if (req.file) song.coverPath = req.file.filename;
+      return song.save();
+    },previousImage)
+    if (!saved) return
     res.json({ message: "Song updated successfully.", song });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     console.error("Admin edit song error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
@@ -317,32 +299,20 @@ router.delete("/song/:id", async (req, res) => {
     const song = await Song.findByPk(req.params.id);
     if (!song) return res.status(404).json({ message: "Song not found." });
 
-    await AlbumSong.destroy({ where: { songId: song.id } });
-    await PlaylistSong.destroy({ where: { songId: song.id } });
-
-    if (song.filePath) {
-      const audioPath = path.join(__dirname, "..", "uploads", "songs", song.filePath);
-      if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath);
-    }
-    if (song.coverPath) {
-      const coverPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
-      if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
-    }
-
-    const artistId = song.artistId;
-    const songTitle = song.title;
-
-    await song.destroy();
-
-    // Notify the artist
-    await Notification.create({
-      userId: artistId,
-      type: "song_deleted",
-      title: "Song Deleted",
-      message: `Your song "${songTitle}" has been deleted by the admin.`,
-      link: "/artist/dashboard?view=songs"
-    });
-
+    const {sequelize, SongLike} = require('../models')
+    await sequelize.transaction(async transaction => {
+      const where = {songId:song.id}
+      await SongLike.destroy({where,transaction})
+      await AlbumSong.destroy({where,transaction})
+      await PlaylistSong.destroy({where,transaction})
+      await song.destroy({transaction})
+      await Notification.create({
+        userId:song.artistId,type:'song_deleted',title:'Song Deleted',
+        message:`Your song "${song.title}" has been deleted by the admin.`,link:'/artist'
+      },{transaction})
+    })
+    await removeMedia(req,'covers',song.coverPath)
+    await removeMedia(req,'songs',song.filePath)
     res.json({ message: "Song deleted." });
   } catch (err) {
     console.error("Admin delete song error:", err.message);

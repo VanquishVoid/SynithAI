@@ -1,25 +1,28 @@
+import { BASE } from '../config'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
-const BASE = 'http://localhost:5000'
 
 export default function SubscriptionSuccess() {
   const navigate = useNavigate()
-  const [status, setStatus] = useState('loading') // loading | done | error
+  const [status, setStatus] = useState(() => new URLSearchParams(window.location.search).get('session_id') ? 'loading' : 'error') // loading | done | error
 
   useEffect(() => {
     const sessionId = new URLSearchParams(window.location.search).get('session_id')
     const token     = localStorage.getItem('token')
 
     if (!token)     { navigate('/login'); return }
-    if (!sessionId) { setStatus('error');  return }
+    if (!sessionId) return
+    let retries = 0
+    let timer
+    const controller = new AbortController()
 
     async function confirmPayment() {
       try {
         // Call verify-session — this directly checks Stripe and updates the DB.
         // This is the fix: we don't rely on the webhook timing anymore.
         const res = await fetch(`${BASE}/api/stripe/verify-session`, {
-          method: 'POST',
+          method: 'POST', signal: controller.signal,
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ sessionId }),
         })
@@ -36,20 +39,22 @@ export default function SubscriptionSuccess() {
           }))
           setStatus('done')
           // Navigate with state so dashboard opens subscription tab
-          setTimeout(() => navigate('/home', { state: { upgraded: true }, replace: true }), 2500)
-        } else if (data.status === 'pending') {
+          timer = setTimeout(() => navigate('/home', { state: { upgraded: true }, replace: true }), 2500)
+        } else if (data.status === 'pending' && retries++ < 3) {
           // Payment pending (very rare) — retry once after 3s
-          setTimeout(confirmPayment, 3000)
+          timer = setTimeout(confirmPayment, 3000)
         } else {
           setStatus('error')
         }
       } catch (err) {
+        if (controller.signal.aborted) return
         console.error('verify-session error:', err)
         setStatus('error')
       }
     }
 
     confirmPayment()
+    return () => { controller.abort(); clearTimeout(timer) }
   }, [navigate])
 
   return (
@@ -89,7 +94,7 @@ export default function SubscriptionSuccess() {
               Welcome to Premium!
             </div>
             <p style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, lineHeight: 1.6 }}>
-              Your subscription is now active. Enjoy high-quality audio, no ads, and early access to new releases.
+              Your subscription is now active. Enjoy unlimited plays, mood queues, and Voice DJ.
             </p>
             <p style={{ color: 'rgba(255,255,255,0.3)', fontSize: 12 }}>Redirecting you back in a moment...</p>
           </>

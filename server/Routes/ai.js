@@ -1,6 +1,6 @@
 const express = require("express");
 const verifyToken = require("../middleware/auth");
-const { User, Song } = require("../models");
+const { User, Song, SongLike } = require("../models");
 const { generateText } = require("../services/gemini");
 
 const router = express.Router();
@@ -68,22 +68,72 @@ async function allowPremiumOrArtist(req, res, next) {
   }
 }
 
-/**
- * POST /api/ai/for-you
- * Body: { likedSongIds: [1,2,3], allSongs: [...] }
- * Returns: { songs: [...], reason: "short explanation string" }
- */
-router.post("/for-you", enforcePremium, async (req, res) => {
-  const { likedSongIds = [], allSongs = [] } = req.body;
+const moodPatterns = {
+  Chill: /acoustic|folk|chill|r&b|slow/i,
+  Hype: /dance|hip.hop|pop|rock|rap/i,
+  Focus: /ambient|lo.fi|instrumental|acoustic|jazz/i,
+  Heartbreak: /heart|ballad|break|sad|love|miss/i,
+  'Late Night': /night|alternative|electronic|r&b/i,
+  'OPM Vibes': /opm|pinoy|filipino|tagalog/i,
+}
+
+// Keep the same premium checks and approved catalog when the provider is unavailable.
+function localQueue(req, mood) {
+  const {allSongs,likedSongIds,recentTitles} = req
+  const favorites = allSongs.filter(song=>likedSongIds.includes(song.id) || recentTitles.includes(song.title))
+  const tastes = new Set(favorites.map(s=>s.genre).filter(Boolean))
+  const artists = new Set(favorites.map(s=>s.artistId))
+  const pattern = Object.hasOwn(moodPatterns,mood) ? moodPatterns[mood] : null
+  function score(song) {
+    if (mood) return Number(pattern?.test([song.title,song.genre,song.description].join(' ')) || false)
+    return 3*artists.has(song.artistId) + 2*tastes.has(song.genre) - Number(favorites.includes(song))
+  }
+  const songs = [...allSongs].sort((a,b)=>score(b)-score(a) || b.plays-a.plays || b.id-a.id)
+  return {
+    source:'local', songs:songs.slice(0,mood ? 10 : 8), mood,
+    reason:mood ? 'Matched against song titles, genres and descriptions in the catalog.'
+      : favorites.length ? 'Based on the artists and genres you liked or played recently.' : 'Popular and recent tracks from the catalog.'
+  }
+}
+
+async function recommend(req,res,prompt,mood) {
+  try {
+    const result = parseGeminiJSON(await generateText(prompt))
+    const catalog = new Map(req.allSongs.map(song=>[song.id,song]))
+    const ids = [...new Set(result.songs.map(s=>s.id))]
+    const songs = ids.map(id=>catalog.get(id)).filter(Boolean).slice(0,mood ? 10 : 8)
+    if (songs.length) return res.json({source:'gemini',songs,mood,reason:typeof result.reason==='string'?result.reason:''})
+  } catch { /* Provider unavailable or malformed output */ }
+  return res.json(localQueue(req,mood))
+}
+
+async function catalog(req,res,next) {
+  try {
+    const likes = await SongLike.findAll({where:{userId:req.user.id},attributes:['songId'],order:[['createdAt','DESC']],limit:30})
+    req.likedSongIds = likes.map(like => like.songId)
+    const find = options => Song.findAll({
+      include:[{model:User,as:'artist',attributes:['username']}],...options
+    })
+    const latest = await find({where:{status:'approved'},limit:100,order:[['createdAt','DESC']]})
+    const favorites = await find({where:{status:'approved',id:req.likedSongIds}})
+    const history = await require('../history').recent(req.user.id)
+    req.recentTitles = history.map(song => song.title)
+    req.allSongs = [...new Map([...latest,...favorites,...history].map(song => [song.id,song])).values()]
+    next()
+  } catch(error) { next(error) }
+}
+
+router.post("/for-you", enforcePremium, catalog, async (req, res) => {
+  const { likedSongIds, allSongs } = req;
 
   if (!allSongs || allSongs.length === 0) {
     return res.json({ songs: [], reason: "No songs available in the catalog yet." });
   }
 
-  try {
     const likedSongs = allSongs.filter(s => likedSongIds.includes(s.id));
 
     const prompt = `You are a personalized music AI curator for "Synith AI", a music streaming platform for Filipino independent artists.
+Their recently played titles, newest first: ${JSON.stringify(req.recentTitles)}
 The user has liked the following songs:
 ${JSON.stringify(likedSongs.map(s => ({ id: s.id, title: s.title, genre: s.genre, artist: s.artist?.username })), null, 2)}
 
@@ -103,47 +153,17 @@ Return a raw JSON object with exactly these keys (NO markdown code blocks, NO \`
   "reason": "explanation string starting with ✦"
 }`;
 
-    const aiResponse = await generateText(prompt);
-    let result;
-    try {
-      result = parseGeminiJSON(aiResponse);
-    } catch (parseErr) {
-      console.warn("Failed to parse Gemini JSON directly, attempting recovery:", parseErr.message, "Raw response:", aiResponse);
-      // Fallback: manually construct from allSongs if parsing failed
-      const songsToReturn = allSongs.slice(0, Math.min(8, allSongs.length));
-      result = {
-        songs: songsToReturn,
-        reason: "✦ We've handpicked some of the finest indie tracks from our catalog for you today!"
-      };
-    }
-
-    // Ensure we map back the complete song objects from allSongs (so any extra fields are preserved)
-    const recommendedSongIds = (result.songs || []).map(s => s.id);
-    const resolvedSongs = allSongs.filter(s => recommendedSongIds.includes(s.id));
-    
-    // Sort resolvedSongs by the order recommended by AI
-    const sortedResolved = resolvedSongs.sort((a, b) => {
-      return recommendedSongIds.indexOf(a.id) - recommendedSongIds.indexOf(b.id);
-    });
-
-    res.json({
-      songs: sortedResolved.length > 0 ? sortedResolved : allSongs.slice(0, 8),
-      reason: result.reason || "✦ Curated just for you based on your unique indie preferences!"
-    });
-
-  } catch (err) {
-    console.error("AI for-you error:", err.message);
-    res.status(500).json({ message: "AI error" });
-  }
+  return recommend(req,res,prompt)
 });
 
 /**
  * POST /api/ai/mood-queue
- * Body: { mood: "Chill", allSongs: [...] }
+ * Body: { mood: "Chill" }
  * Returns: { songs: [...], mood }
  */
-router.post("/mood-queue", enforcePremium, async (req, res) => {
-  const { mood, allSongs = [] } = req.body;
+router.post("/mood-queue", enforcePremium, catalog, async (req, res) => {
+  const { mood } = req.body;
+  const { allSongs } = req;
 
   if (!mood) {
     return res.status(400).json({ message: "Mood is required." });
@@ -153,7 +173,6 @@ router.post("/mood-queue", enforcePremium, async (req, res) => {
     return res.json({ songs: [], mood });
   }
 
-  try {
     const prompt = `You are an expert AI music DJ for "Synith AI", a music streaming platform for Filipino independent artists.
 The user wants to generate a queue of songs that perfectly fits the mood: "${mood}".
 
@@ -175,34 +194,7 @@ Guidance for moods:
   "songs": [array of up to 10 selected song objects, keeping all original fields including id, title, genre, artist, etc.]
 }`;
 
-    const aiResponse = await generateText(prompt);
-    let result;
-    try {
-      result = parseGeminiJSON(aiResponse);
-    } catch (parseErr) {
-      console.warn("Failed to parse Gemini JSON directly, attempting recovery:", parseErr.message);
-      // Fallback: pick some songs matching the mood using simple search
-      const filtered = allSongs.slice(0, Math.min(10, allSongs.length));
-      result = { songs: filtered };
-    }
-
-    const selectedSongIds = (result.songs || []).map(s => s.id);
-    const resolvedSongs = allSongs.filter(s => selectedSongIds.includes(s.id));
-    
-    // Sort resolvedSongs by the order recommended by AI
-    const sortedResolved = resolvedSongs.sort((a, b) => {
-      return selectedSongIds.indexOf(a.id) - selectedSongIds.indexOf(b.id);
-    });
-
-    res.json({
-      songs: sortedResolved.length > 0 ? sortedResolved : allSongs.slice(0, 10),
-      mood
-    });
-
-  } catch (err) {
-    console.error("AI mood-queue error:", err.message);
-    res.status(500).json({ message: "AI error" });
-  }
+  return recommend(req,res,prompt,mood)
 });
 
 /**
@@ -229,23 +221,13 @@ Return a raw JSON object with exactly these keys (NO markdown code blocks, NO \`
   "description": "your polished 2-3 sentence description here"
 }`;
 
-    const aiResponse = await generateText(prompt);
-    let result;
-    try {
-      result = parseGeminiJSON(aiResponse);
-    } catch (parseErr) {
-      console.warn("Failed to parse Gemini description JSON directly, recovering:", parseErr.message);
-      result = { description: aiResponse.trim() };
+    const result = parseGeminiJSON(await generateText(prompt))
+    if (typeof result.description === 'string' && result.description.trim()) {
+      return res.json({source:'gemini',description:result.description.trim()})
     }
+  } catch { /* Use the artist's input for a local draft. */ }
+  const notes = typeof roughDescription === 'string' ? roughDescription.trim() : ''
+  res.json({source:'local',description:['“'+title+'” is a '+genre+' track.',notes].filter(Boolean).join(' ')})
+})
 
-    res.json({
-      description: result.description || "A captivating and emotional new indie release that blends authentic soundscapes with striking vocal depth."
-    });
-
-  } catch (err) {
-    console.error("AI write-description error:", err.message);
-    res.status(500).json({ message: "AI error" });
-  }
-});
-
-module.exports = router;
+module.exports = router

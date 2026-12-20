@@ -1,3 +1,4 @@
+const {commitUploads, removeMedia, uploader} = require('../media')
 // ─────────────────────────────────────────────────────────────
 // Routes/playlists.js
 // Playlist CRUD — available to both users and artists.
@@ -5,9 +6,7 @@
 
 const express     = require("express");
 const { Op }      = require("sequelize");
-const multer      = require("multer");
-const path        = require("path");
-const fs          = require("fs");
+
 const verifyToken = require("../middleware/auth");
 const { Playlist, PlaylistSong, Song, User, sequelize } = require("../models");
 
@@ -15,18 +14,17 @@ const router = express.Router();
 router.use(verifyToken);
 
 // ── Cover art upload ─────────────────────────────────────────
-const coversDir = path.join(__dirname, "..", "uploads", "covers");
-if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
+const upload = uploader('covers', false)
 
-const storage = multer.diskStorage({
-  destination: (_, __, cb) => cb(null, coversDir),
-  filename:    (_, file, cb) => cb(null, `playlist-${Date.now()}-${Math.round(Math.random()*1e6)}${path.extname(file.originalname).toLowerCase()}`),
-});
-const upload = multer({
-  storage,
-  fileFilter: (_, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only")),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
-});
+function validateName(req,res,next) {
+  if (req.method === 'PUT' && req.body.name === undefined) return next()
+  const name = typeof req.body.name === 'string' ? req.body.name.trim() : ''
+  if (!name || [...name].length > 100) {
+    return res.status(400).json({message:'Use a playlist name between 1 and 100 characters.'})
+  }
+  req.body.name = name
+  next()
+}
 
 // ─── GET my playlists ─────────────────────────────────────────
 router.get("/my", async (req, res) => {
@@ -35,8 +33,8 @@ router.get("/my", async (req, res) => {
       where: { userId: req.user.id },
       include: [{
         model: PlaylistSong,
-        as: "tracks",
-        include: [{ model: Song, as: "song", include: [{ model: User, as: "artist", attributes: ["username"] }] }],
+        as: "tracks", required: false,
+        include: [{ model: Song, as: "song", required: true, where: { status: "approved" }, include: [{ model: User, as: "artist", attributes: ["username"] }] }],
         order: [["position", "ASC"]],
       }],
       order: [["createdAt", "DESC"]],
@@ -58,8 +56,8 @@ router.get("/public", async (req, res) => {
       include: [
         { model: User, as: "owner", attributes: ["username"] },
         {
-          model: PlaylistSong, as: "tracks",
-          include: [{ model: Song, as: "song", include: [{ model: User, as: "artist", attributes: ["username"] }] }],
+          model: PlaylistSong, as: "tracks", required: false,
+          include: [{ model: Song, as: "song", required: true, where: { status: "approved" }, include: [{ model: User, as: "artist", attributes: ["username"] }] }],
           order: [["position", "ASC"]],
         },
       ],
@@ -72,23 +70,19 @@ router.get("/public", async (req, res) => {
 });
 
 // ─── CREATE playlist ──────────────────────────────────────────
-router.post("/", upload.single("cover"), async (req, res) => {
+router.post("/", upload.single("cover"), validateName, async (req, res) => {
   const { name, description, visibility } = req.body;
-  if (!name?.trim()) {
-    if (req.file) fs.unlinkSync(req.file.path);
-    return res.status(400).json({ message: "Playlist name is required." });
-  }
   try {
-    const playlist = await Playlist.create({
+    const playlist = await commitUploads(req,res,()=>Playlist.create({
       userId: req.user.id,
-      name: name.trim(),
+      name,
       description: description || null,
       visibility: visibility === "public" ? "public" : "private",
       coverPath: req.file ? req.file.filename : null,
-    });
+    }))
+    if (!playlist) return
     res.status(201).json({ message: "Playlist created.", playlist });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     console.error("POST /playlists error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
@@ -138,7 +132,7 @@ router.delete("/:id/songs/:songId", async (req, res) => {
 });
 
 // ─── UPDATE playlist (name, description, visibility, cover) ──
-router.put("/:id", upload.single("cover"), async (req, res) => {
+router.put("/:id", upload.single("cover"), validateName, async (req, res) => {
   try {
     const playlist = await Playlist.findByPk(req.params.id);
     if (!playlist) return res.status(404).json({ message: "Playlist not found." });
@@ -146,24 +140,19 @@ router.put("/:id", upload.single("cover"), async (req, res) => {
 
     const { name, description, visibility } = req.body;
     const updates = {
-      name:        name?.trim()       || playlist.name,
+      name:        name ?? playlist.name,
       description: description        ?? playlist.description,
-      visibility:  visibility === "public" ? "public" : "private",
+      visibility:  visibility === undefined ? playlist.visibility : (visibility === "public" ? "public" : "private"),
     };
 
-    if (req.file) {
-      // Delete old cover if it exists
-      if (playlist.coverPath) {
-        const oldPath = path.join(coversDir, playlist.coverPath);
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-      }
-      updates.coverPath = req.file.filename;
-    }
-
-    await playlist.update(updates);
+    const previousImage = playlist.coverPath
+    const saved = await commitUploads(req,res,()=>{
+      if (req.file) updates.coverPath = req.file.filename;
+      return playlist.update(updates);
+    },previousImage)
+    if (!saved) return
     res.json({ message: "Playlist updated.", playlist });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     console.error("PUT /playlists/:id error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
@@ -176,8 +165,14 @@ router.delete("/:id", async (req, res) => {
     if (!playlist) return res.status(404).json({ message: "Playlist not found." });
     if (playlist.userId !== req.user.id) return res.status(403).json({ message: "Not your playlist." });
 
-    await PlaylistSong.destroy({ where: { playlistId: playlist.id } });
-    await playlist.destroy();
+    const {sequelize, SavedPlaylist} = require('../models')
+    await sequelize.transaction(async transaction => {
+      const where = {playlistId:playlist.id}
+      await SavedPlaylist.destroy({where,transaction})
+      await PlaylistSong.destroy({where,transaction})
+      await playlist.destroy({transaction})
+    })
+    await removeMedia(req,'covers',playlist.coverPath)
     res.json({ message: "Playlist deleted." });
   } catch (err) {
     res.status(500).json({ message: "Server error." });

@@ -10,6 +10,7 @@ router.get("/likes", async (req, res) => {
   try {
     const likes = await SongLike.findAll({
       where: { userId: req.user.id },
+      include: [{model: Song, as:"song", attributes:[], required:true, where:{status:"approved"}}],
       attributes: ["songId"]
     });
     res.json(likes.map(l => l.songId));
@@ -22,6 +23,8 @@ router.get("/likes", async (req, res) => {
 router.post("/likes/:songId", async (req, res) => {
   try {
     const songId = req.params.songId;
+    const approved = await Song.findOne({where:{id:songId,status:'approved'},attributes:['id']})
+    if (!approved) return res.status(404).json({message:'Track unavailable.'})
     const existing = await SongLike.findOne({ where: { userId: req.user.id, songId } });
     if (existing) {
       await existing.destroy();

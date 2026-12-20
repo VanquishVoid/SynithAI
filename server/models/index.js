@@ -1,14 +1,11 @@
 const { Sequelize } = require("sequelize");
-require("dotenv").config();
+require('../environment')
 
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: "postgres",
   dialectOptions: {
-    ssl: {
-      require: true,
-      rejectUnauthorized: false,
-    },
-    connectTimeout: 10000,
+    ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: true },
+    connectionTimeoutMillis: 10000,
   },
   pool: {
     max: 3,

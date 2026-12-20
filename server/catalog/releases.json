@@ -1,0 +1,388 @@
+[
+  {
+    "artist": "Radiohead",
+    "album": "The Bends",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Planet Telex",
+        "filePath": "1778468684207-785959.mp3",
+        "coverPath": "1778468684491-643508.jpeg",
+        "sha256": "22641a53542c1df9eececfd96f4f5fa64e7aab20454e2535ee4a79eb95d59b90"
+      },
+      {
+        "title": "The Bends",
+        "filePath": "1777913929507-814241.mp3",
+        "coverPath": "1777913929805-932474.jpeg",
+        "sha256": "13f8dbee4c29836c1d0a93fe4d1bf9228172305602899b9cc45082f40d11efc6"
+      },
+      {
+        "title": "High and Dry",
+        "filePath": "1778468793545-582086.mp3",
+        "coverPath": "1778468793697-781032.jpeg",
+        "sha256": "601e425907273aeeb5bd296bb3b0b70c7154528f6816c6dc4d5024c72ae18017"
+      },
+      {
+        "title": "Fake Plastic Trees",
+        "filePath": "1776504388316-374486.mp3",
+        "coverPath": "1776504388396-219055.jpeg",
+        "sha256": "fa6494824bbefab5d9554d25da0a02969acfd47d64ab8b52e766a09f3e238bbc"
+      },
+      {
+        "title": "Bones",
+        "filePath": "1778468829904-825590.mp3",
+        "coverPath": "1778468830055-966038.jpeg",
+        "sha256": "997569366109d67ae52b0f9fed0da68bb272ea0d9eae6075bdd749dd07b7ac76"
+      },
+      {
+        "title": "(Nice Dream)",
+        "filePath": "1777914316393-100414.mp3",
+        "coverPath": "1777914316918-25091.jpeg",
+        "sha256": "f101dede253bba6628ff988f57b35cc58b23f89d52784b62ae8d95fe29ac2a6f"
+      },
+      {
+        "title": "Just",
+        "filePath": "1778468862120-344933.mp3",
+        "coverPath": "1778468862287-650761.jpeg",
+        "sha256": "47d06a03bfa56b09380d04dd4fd55e864d3d65628ae635a0ad823eee46f2e00a"
+      },
+      {
+        "title": "My Iron Lung",
+        "filePath": "1778213283072-836786.mp3",
+        "coverPath": "1778213284127-992544.jpeg",
+        "sha256": "ea98357a5a022d8ccada087dc71b3af9edee1a152b537aa6c12761ac8fb8d62a"
+      },
+      {
+        "title": "Bullet Proof ... I Wish I Was",
+        "filePath": "1778468905876-48878.mp3",
+        "coverPath": "1778468905963-69429.jpeg",
+        "sha256": "83e204f15537cce354956bae0dd69e2e286130fa325f4e69969b53aa17d75654"
+      },
+      {
+        "title": "Black Star",
+        "filePath": "1778468940647-281642.mp3",
+        "coverPath": "1778468940816-571489.jpeg",
+        "sha256": "741669197343f19094fded0ae84734fa6b6502ce69e614a09fbd2aa3c0f1488a"
+      },
+      {
+        "title": "Sulk",
+        "filePath": "1778469036986-386448.mp3",
+        "coverPath": "1778469037198-896638.jpeg",
+        "sha256": "db0fccb0bbfd7d43f0b68f4b1b63f068a49ab2cfc17d82899c1420dc1f3f665e"
+      },
+      {
+        "title": "Street Spirit (Fade Out)",
+        "filePath": "1778469108758-405503.mp3",
+        "coverPath": "1778469109002-716734.jpeg",
+        "sha256": "37e5599378228907dfe9cd1afd925b034cf713494f89a779c892be0a3ee47103"
+      }
+    ]
+  },
+  {
+    "artist": "Radiohead",
+    "album": "Pablo Honey",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Creep",
+        "filePath": "1778420172037-786653.mp3",
+        "coverPath": "1778420172475-21183.jpeg",
+        "sha256": "a5dd8fbb9a45d9fba26a9018b95ab627d43b6d1930ea45ded5f5cd8f64dbdbe4"
+      }
+    ]
+  },
+  {
+    "artist": "Radiohead",
+    "album": "OK Computer",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Let Down",
+        "filePath": "1778507500175-73292.mp3",
+        "coverPath": "1778507500220-620775.jpeg",
+        "sha256": "50a382f33f297498007714a282e92ac86ce16c2a8b5b2ac1f82307af6e5b7f0c"
+      }
+    ]
+  },
+  {
+    "artist": "Radiohead",
+    "album": "OK Computer OKNOTOK 1997 2017",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Lift",
+        "filePath": "1779375626826-989194.mp3",
+        "coverPath": "1779375626969-971190.jpeg",
+        "sha256": "97b959c2a0cf65f057719e358cbb9f8f9ccab21171644ed441f209456426b0e1"
+      }
+    ]
+  },
+  {
+    "artist": "Coldplay",
+    "album": "Parachutes",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Yellow",
+        "mime": "audio/mp4",
+        "filePath": "1776505718901-483128.mp3",
+        "coverPath": "1776505719037-285755.jpeg",
+        "sha256": "1b623b62ea5a319c9037ec0e7c8d090ffa72cce346f2fb9bbbfa847ab67a5dc0",
+        "inferred": true
+      }
+    ]
+  },
+  {
+    "artist": "Coldplay",
+    "album": "X&Y",
+    "genre": "Alternative rock",
+    "tracks": [
+      {
+        "title": "Fix You",
+        "filePath": "1778564192802-811365.mp3",
+        "coverPath": "1778564192927-341764.jpeg",
+        "sha256": "fa05450c0d5a86c86783b35dbda0b172c52cfb4f29bdaab5e96c02baf3a20ecd"
+      },
+      {
+        "title": "Fix You",
+        "filePath": "1778741438577-383571.mp3",
+        "coverPath": "1778741438683-918230.jpeg",
+        "sha256": "fa05450c0d5a86c86783b35dbda0b172c52cfb4f29bdaab5e96c02baf3a20ecd"
+      }
+    ]
+  },
+  {
+    "artist": "Malcolm Todd",
+    "album": "Sweet Boy",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "Earrings",
+        "filePath": "1777438098520-172525.mp3",
+        "coverPath": "1777438098553-874480.png",
+        "sha256": "416f783ad35870abc134419f391bdd1fcb286d02599bafdd63d67cab114d98f2",
+        "inferred": true
+      },
+      {
+        "title": "Earrings",
+        "filePath": "1777439225959-900585.mp3",
+        "coverPath": "1777439225984-392940.png",
+        "sha256": "416f783ad35870abc134419f391bdd1fcb286d02599bafdd63d67cab114d98f2",
+        "inferred": true
+      },
+      {
+        "title": "Roommates",
+        "filePath": "1777997423150-948115.mp3",
+        "coverPath": "1777997423191-535120.png",
+        "sha256": "6ab0aa77c1d1f2e01808e5591b412c4e4746f419ae8aa1b434d9937e72b485ad"
+      },
+      {
+        "title": "Roommates (Music Video)",
+        "filePath": "1777997221872-601871.mp3",
+        "coverPath": "1777997221924-253752.png",
+        "sha256": "4f82354016d0f72c9e7963750cd8031c1e0f1ca9e0a5f862c4d60c54ec6866f8"
+      },
+      {
+        "title": "On My Shoulder",
+        "filePath": "1778134352542-890324.mp3",
+        "coverPath": "1778134352590-361125.png",
+        "sha256": "18d22f5b9f040046ca94c72572cb046da09ba619fe8169e4779736d93320df63"
+      },
+      {
+        "title": "Sweet Boy",
+        "filePath": "1777998121148-673000.mp3",
+        "coverPath": "1777998121179-241666.png",
+        "sha256": "49404993cc82fe241a00547ed20fb5bf6aab8bd1bcb390cb8a3e1622239488c9"
+      },
+      {
+        "title": "4Me 4Me",
+        "filePath": "1777998568809-890267.mp3",
+        "coverPath": "1777998568837-318414.png",
+        "sha256": "96aeca6c9c237d9f1c09e294274f1be235885e49829176882d22dc7ac8ab103f"
+      },
+      {
+        "title": "Mr. Incorrect",
+        "filePath": "1778133516913-296586.mp3",
+        "coverPath": "1778133516940-710874.png",
+        "sha256": "dde2beb99eeb891391d5b303a4adb297791ab8519e2bcde6ade2ba0a9d532001"
+      },
+      {
+        "title": "Mr. Incorrect",
+        "filePath": "1778133764424-482645.mp3",
+        "coverPath": "1778133764451-976468.png",
+        "sha256": "dde2beb99eeb891391d5b303a4adb297791ab8519e2bcde6ade2ba0a9d532001"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "Chase Atlantic",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "Into It",
+        "filePath": "1778488277396-60221.mp3",
+        "coverPath": "1778488277418-677770.jpg",
+        "sha256": "2d25c6f0c987b05bb422c3bafe50a0aa1d3e22dd7bf96f661a856bd4d34b0681"
+      },
+      {
+        "title": "Swim",
+        "filePath": "1778467480171-551255.mp3",
+        "coverPath": "1778467480191-270643.jpg",
+        "sha256": "d62d05e5caeaabbc8b70f7dfa65d7531ef6c4619678aee768565a83b8f6369d4"
+      },
+      {
+        "title": "Angeline",
+        "filePath": "1778467641042-339949.mp3",
+        "coverPath": "1778467641062-338568.jpg",
+        "sha256": "0d3f1776ab6f7b2e611ac8099f91d00b33ec093b4e4557dbbc5971f2eed96a86"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "Dalliance",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "Anchor Tattoo",
+        "filePath": "1778467673936-274483.mp3",
+        "coverPath": "1778467673953-653373.jpg",
+        "sha256": "71f3ff293f2da30518723bcaab52b70df954f70e3e9c6f13d735812c6d71e852"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "Nostalgia",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "Roxanne",
+        "filePath": "1778467843749-108580.mp3",
+        "coverPath": "1778467843764-615303.jpg",
+        "sha256": "c42473a7a5197ab5611ec900b8de40b5cec9e8bcc3f422978673e74e20332bf1"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "PHASES",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "HEAVEN AND BACK",
+        "filePath": "1778437574369-316908.mp3",
+        "coverPath": "1778437574420-60472.jpg",
+        "sha256": "81dc1b081c06c477da4ed68e5d074c06e38b8b4e1c960cbc162b19891a8bacb6"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "BEAUTY IN DEATH",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "BEAUTY IN DEATH",
+        "filePath": "1778432522644-259258.mp3",
+        "coverPath": "1778432522662-301555.jpg",
+        "sha256": "75dd2e00ce44f141a37068ac8c09b3e7dc6f3b0be47ca8b8a2f29dcdce959595"
+      }
+    ]
+  },
+  {
+    "artist": "Chase Atlantic",
+    "album": "LOST IN HEAVEN",
+    "genre": "Alternative R&B",
+    "tracks": [
+      {
+        "title": "DEMON TIME",
+        "filePath": "1778432432891-137571.mp3",
+        "coverPath": "1778432432958-504612.jpg",
+        "sha256": "894832fad5dc33a91e6ce1339e519030b73dfd00b90f30839712bf58029c0702"
+      }
+    ]
+  },
+  {
+    "artist": "Ariana Grande",
+    "album": "My Everything",
+    "genre": "Pop",
+    "tracks": [
+      {
+        "title": "One Last Time",
+        "filePath": "1779380877493-93540.mp3",
+        "coverPath": "1779380877834-915090.jpg",
+        "sha256": "e4c3d3402c1763a4e1dc00bfa583f91a602d2aaa59d83b876bd56590bd6e9dbb"
+      },
+      {
+        "title": "Break Free",
+        "filePath": "1779380974528-315670.mp3",
+        "coverPath": "1779380974996-748735.jpg",
+        "sha256": "db78bc0c8ed9ded83decc05ffd415280163f96675e5d1472c78e6c18c675eb81"
+      },
+      {
+        "title": "Best Mistake",
+        "filePath": "1779380997503-323566.mp3",
+        "coverPath": "1779380997787-404430.jpg",
+        "sha256": "87f4a22d8211d0b49a6bf763b19eccf9382906382e29534fcee7a8195d593bf8"
+      },
+      {
+        "title": "Be My Baby",
+        "filePath": "1779381017112-778221.mp3",
+        "coverPath": "1779381017479-281036.jpg",
+        "sha256": "a4837518c9edbfa51dd15e44e5d42b889c906e3dcd6f0c995d84689a477d70ee"
+      },
+      {
+        "title": "Love Me Harder",
+        "filePath": "1779381039852-699247.mp3",
+        "coverPath": "1779381039937-140866.jpg",
+        "sha256": "bc794105b6b0198522f55f56a3eab965e1b0c7ffc526db9c152e7b716dd804dc"
+      },
+      {
+        "title": "My Everything",
+        "filePath": "1779381062282-696946.mp3",
+        "coverPath": "1779381062775-609345.jpg",
+        "sha256": "677b6d08efae17d223c925218e0bfe35c4b55b002f2626af1cbfb5df0186c8e7"
+      }
+    ]
+  },
+  {
+    "artist": "Ariana Grande",
+    "album": "thank u, next",
+    "genre": "Pop",
+    "tracks": [
+      {
+        "title": "needy",
+        "filePath": "1779382336387-793667.mp3",
+        "coverPath": "1779382336401-935579.jpg",
+        "sha256": "83d74f4d7153d2e60399d0693c0686067c29b6bd5cf0d9fdaf73d2a6ed46d99e"
+      }
+    ]
+  },
+  {
+    "artist": "Arthur Nery",
+    "album": "Letters Never Sent",
+    "genre": "R&B",
+    "tracks": [
+      {
+        "title": "Binhi",
+        "filePath": "1779384635394-904972.mp3",
+        "coverPath": "1779384635421-675029.jfif",
+        "sha256": "c19f6c52e3a7427503526c3df6616958227b6fdd0edd9d0f7338e02ea9ef7d97"
+      },
+      {
+        "title": "Life Puzzle",
+        "filePath": "1779384845135-710845.mp3",
+        "coverPath": "1779384845169-505842.jfif",
+        "sha256": "ce69c45dc9056d55ac3f750ec4fb83d33e65f34efb8c1946dcc744ed96f9391c"
+      },
+      {
+        "title": "Higa",
+        "filePath": "1779384753976-906824.mp3",
+        "coverPath": "1779384754034-411769.jfif",
+        "sha256": "026cc9b58fd970b11016a66ecdda7066ccd73c7f5f4b03742379686651129d97"
+      }
+    ]
+  }
+]

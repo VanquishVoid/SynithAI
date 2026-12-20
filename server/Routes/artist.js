@@ -1,3 +1,4 @@
+const {commitUploads, removeMedia, uploader} = require('../media')
 // ─────────────────────────────────────────────────────────────
 // Routes/artist.js
 // Artist application + MP3 upload endpoints.
@@ -5,9 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 
 const express     = require("express");
-const multer      = require("multer");
-const path        = require("path");
-const fs          = require("fs");
+
 const verifyToken = require("../middleware/auth"); // → ../middleware/auth.js
 const { Song, ArtistApplication, User, AlbumSong, PlaylistSong, Follower } = require("../models");
 
@@ -16,41 +15,13 @@ const router = express.Router();
 
 // Apply JWT check to all routes in this file
 router.use(verifyToken);
+router.get('/insights', async (req,res,next) => {
+  try { res.json(await require('../history').insights(req.user.id)) }
+  catch (error) { next(error) }
+})
 
 // ─── Multer storage config ────────────────────────────────────
-const songsDir  = path.join(__dirname, "..", "uploads", "songs");
-const coversDir = path.join(__dirname, "..", "uploads", "covers");
-
-// Create upload folders if they don't exist yet
-if (!fs.existsSync(songsDir))  fs.mkdirSync(songsDir,  { recursive: true });
-if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, file.fieldname === "audio" ? songsDir : coversDir);
-  },
-  filename: (req, file, cb) => {
-    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, unique + path.extname(file.originalname).toLowerCase());
-  },
-});
-
-const fileFilter = (req, file, cb) => {
-  if (file.fieldname === "audio") {
-    const allowed = ["audio/mpeg", "audio/mp3"];
-    allowed.includes(file.mimetype) ? cb(null, true) : cb(new Error("Only MP3 files are allowed."), false);
-  } else if (file.fieldname === "cover") {
-    file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Only images are allowed for cover art."), false);
-  } else {
-    cb(null, false);
-  }
-};
-
-const upload = multer({
-  storage,
-  fileFilter,
-  limits: { fileSize: 30 * 1024 * 1024 }, // 30 MB
-});
+const upload = uploader('covers', true)
 
 // ─── APPLY TO BECOME ARTIST ───────────────────────────────────
 router.post("/apply", async (req, res) => {
@@ -125,12 +96,9 @@ router.post(
     { name: "cover", maxCount: 1 },
   ]),
   async (req, res) => {
-    // Double-check the user is an approved artist
-    const user = await User.findByPk(req.user.id);
+    const user = await User.findByPk(req.user.id).catch(() => null);
     if (!user || user.role !== "artist" || user.artistStatus !== "approved") {
       // Clean up any files that multer already saved
-      if (req.files?.audio) fs.unlinkSync(req.files.audio[0].path);
-      if (req.files?.cover) fs.unlinkSync(req.files.cover[0].path);
       return res.status(403).json({ message: "Only approved artists can upload songs." });
     }
 
@@ -140,21 +108,21 @@ router.post(
 
     const { title, genre, description } = req.body;
     if (!title?.trim()) {
-      fs.unlinkSync(req.files.audio[0].path);
-      if (req.files?.cover) fs.unlinkSync(req.files.cover[0].path);
       return res.status(400).json({ message: "Song title is required." });
     }
 
     try {
-      const song = await Song.create({
+      const song = await commitUploads(req,res,()=>Song.create({
         artistId:    req.user.id,
         title:       title.trim(),
+        lyrics:      req.body.lyrics?.trim() || null,
         genre:       genre       || null,
         description: description || null,
         filePath:    req.files.audio[0].filename,
         coverPath:   req.files?.cover ? req.files.cover[0].filename : null,
         status:      "pending",
-      });
+      }))
+      if (!song) return
 
       res.status(201).json({
         message: "Song uploaded! It will go live after admin review.",
@@ -186,13 +154,11 @@ router.put("/song/:id", upload.single("cover"), async (req, res) => {
   try {
     const song = await Song.findOne({ where: { id: req.params.id, artistId: req.user.id } });
     if (!song) {
-      if (req.file) fs.unlinkSync(req.file.path);
       return res.status(404).json({ message: "Song not found or unauthorized." });
     }
 
     const { title, genre, description } = req.body;
     if (!title?.trim()) {
-      if (req.file) fs.unlinkSync(req.file.path);
       return res.status(400).json({ message: "Song title is required." });
     }
 
@@ -200,20 +166,15 @@ router.put("/song/:id", upload.single("cover"), async (req, res) => {
     song.genre = genre || null;
     song.description = description || null;
 
-    if (req.file) {
-      // Clean up old cover
-      if (song.coverPath) {
-        const oldPath = path.join(__dirname, "..", "uploads", "covers", song.coverPath);
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-      }
-      song.coverPath = req.file.filename;
-    }
-
-    song.status = "pending"; // Revert to pending for re-approval
-    await song.save();
+    const previousImage = song.coverPath
+    const saved = await commitUploads(req,res,()=>{
+      if (req.file) song.coverPath = req.file.filename;
+      song.status = "pending"; // Revert to pending for re-approval
+      return song.save();
+    },previousImage)
+    if (!saved) return
     res.json({ message: "Song updated. It will go back to pending for admin review.", song });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     console.error("Artist /song/:id edit error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
@@ -225,9 +186,10 @@ router.delete("/song/:id", async (req, res) => {
     const song = await Song.findOne({ where: { id: req.params.id, artistId: req.user.id } });
     if (!song) return res.status(404).json({ message: "Song not found or unauthorized." });
 
-    // Instead of deleting, mark it for deletion approval
-    song.status = "delete_requested";
-    await song.save();
+    const [changed] = await Song.update({status:'delete_requested'}, {
+      where:{id:song.id,artistId:req.user.id,status:'approved'}
+    })
+    if (!changed) return res.status(409).json({message:'Only published songs can enter deletion review.'})
 
     res.json({ message: "Deletion requested. An admin will review and process the removal shortly." });
   } catch (err) {
@@ -298,9 +260,9 @@ router.get("/:id/follow-status", async (req, res) => {
       where: { userId, artistId },
     });
 
-    res.json({ 
+    res.json({
       isFollowing: !!follow,
-      notifications: follow ? follow.notifications : false 
+      notifications: follow ? follow.notifications : false
     });
   } catch (err) {
     console.error("Artist follow-status error:", err.message);
@@ -325,9 +287,9 @@ router.put("/:id/notifications", verifyToken, async (req, res) => {
     follow.notifications = !follow.notifications;
     await follow.save();
 
-    res.json({ 
+    res.json({
       message: follow.notifications ? "Notifications enabled." : "Notifications disabled.",
-      notifications: follow.notifications 
+      notifications: follow.notifications
     });
   } catch (err) {
     console.error("Artist toggle-notifications error:", err.message);
@@ -371,4 +333,4 @@ router.get("/my-followers-count", verifyToken, async (req, res) => {
   }
 });
 
-module.exports = router;
+module.exports = router;

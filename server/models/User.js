@@ -28,6 +28,7 @@ module.exports = (sequelize) => {
         defaultValue: "user",
         allowNull: false,
       },
+      catalogOnly: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false, field: 'catalog_only' },
       artistStatus: {
         type: DataTypes.STRING(20),
         allowNull: true,
@@ -84,6 +85,7 @@ module.exports = (sequelize) => {
         allowNull: false,
         field: "skips_used",
       },
+      skipWindow: { type: DataTypes.DATE, field: 'skip_window' },
       lastResetDate: {
         type: DataTypes.DATEONLY,
         allowNull: true,

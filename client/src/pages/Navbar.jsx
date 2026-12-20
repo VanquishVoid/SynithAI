@@ -1,18 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 
 export default function Navbar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [scrolled, setScrolled] = useState(false)
- 
-  // Add solid background once user scrolls past 10px
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 10)
-    window.addEventListener('scroll', onScroll)
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
   return (
     <nav className="landing-nav">
       <span className="logo" onClick={() => navigate('/')}>Synith AI</span>

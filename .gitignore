@@ -30,3 +30,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+.local-check/
+.playwright-cli/
+server/uploads/
+server/stripe.exe
+.neon

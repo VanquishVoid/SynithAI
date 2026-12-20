@@ -1,9 +1,8 @@
+const {commitUploads, uploader} = require('../media')
 const express = require("express");
 const bcrypt  = require("bcryptjs");
 const jwt     = require("jsonwebtoken");
-const multer  = require("multer");
-const path    = require("path");
-const fs      = require("fs");
+
 const crypto  = require("crypto");
 const { User, Follower, Notification } = require("../models");
 const { sendPasswordResetEmail, sendVerificationEmail } = require("../services/mailer");
@@ -13,26 +12,12 @@ const verifyToken = require("../middleware/auth");
 const router = express.Router();
 
 // ─── Multer for avatar uploads ────────────────────────────────
-const avatarsDir = path.join(__dirname, "..", "uploads", "avatars");
-if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir, { recursive: true });
+const avatarUpload = uploader('avatars', false)
 
-const avatarStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, avatarsDir),
-  filename:    (req, file, cb) => {
-    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
-    cb(null, unique + path.extname(file.originalname).toLowerCase());
-  },
-});
-
-const avatarUpload = multer({
-  storage: avatarStorage,
-  fileFilter: (req, file, cb) => {
-    file.mimetype.startsWith("image/")
-      ? cb(null, true)
-      : cb(new Error("Only image files are allowed."), false);
-  },
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
-});
+router.post(['/register','/resend-verification','/forgot-password'], (req,res,next) => {
+  if (require('../environment').services.mail) return next()
+  res.status(503).json({message:'Email delivery is not configured.'})
+})
 
 // ─── REGISTER ────────────────────────────────────────────────
 router.post("/register", async (req, res) => {
@@ -42,6 +27,7 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({ message: "All fields are required." });
   }
 
+  if (typeof password !== 'string' || password.length < 6) return res.status(400).json({message:'Use at least six characters.'})
   const allowedRoles = ["user", "artist"];
   const assignedRole = allowedRoles.includes(role) ? role : "user";
 
@@ -67,7 +53,7 @@ router.post("/register", async (req, res) => {
 
     const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
     const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
-    await sendVerificationEmail(newUser.email, verifyLink);
+    if (!await sendVerificationEmail(newUser.email, verifyLink)) return res.status(503).json({message:"Verification mail unavailable. Retry via Login → Resend verification."});
 
     return res.status(201).json({
       message: "Account created successfully. Please check your email to verify your account.",
@@ -91,7 +77,7 @@ router.post("/login", async (req, res) => {
   }
 
   try {
-    const user = await User.findOne({ where: { email } });
+    const user = await User.findOne({ where: { email, catalogOnly: false } });
 
     if (!user) {
       return res.status(401).json({ message: "No account found with this email." });
@@ -185,8 +171,8 @@ router.get("/artist/:username", verifyToken, async (req, res) => {
         { model: User, as: "artist", attributes: ["username"] },
         {
           model: AlbumSong,
-          as: "tracks",
-          include: [{ model: Song, as: "song" }],
+          as: "tracks", required: false,
+          include: [{ model: Song, as: "song", required: true, where: { status: "approved" } }],
         },
       ],
       order: [["createdAt", "DESC"]],
@@ -200,8 +186,8 @@ router.get("/artist/:username", verifyToken, async (req, res) => {
         { model: User, as: "owner", attributes: ["username", "avatarPath"] },
         {
           model: PlaylistSong,
-          as: "tracks",
-          include: [{ model: Song, as: "song" }],
+          as: "tracks", required: false,
+          include: [{ model: Song, as: "song", required: true, where: { status: "approved" } }],
         },
       ],
       order: [["createdAt", "DESC"]],
@@ -258,15 +244,12 @@ router.put(
       }
 
       // Avatar — if a new file was uploaded, delete the old one
-      if (req.file) {
-        if (user.avatarPath) {
-          const oldPath = path.join(avatarsDir, user.avatarPath);
-          if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-        }
-        user.avatarPath = req.file.filename;
-      }
-
-      await user.save();
+      const previousImage = user.avatarPath
+      const saved = await commitUploads(req,res,()=>{
+        if (req.file) user.avatarPath = req.file.filename;
+        return user.save();
+      },previousImage)
+      if (!saved) return
 
       return res.json({
         message: "Profile updated.",
@@ -287,11 +270,6 @@ router.put(
       console.error("Name:   ", err.name);
       console.error("Message:", err.message);
       console.error("────────────────────────────");
-      // Clean up uploaded file if DB save failed
-      if (req.file) {
-        const p = path.join(avatarsDir, req.file.filename);
-        if (fs.existsSync(p)) fs.unlinkSync(p);
-      }
       return res.status(500).json({ message: "Server error.", detail: err.message });
     }
   }
@@ -343,6 +321,28 @@ router.put("/change-password", verifyToken, async (req, res) => {
 });
 
 // ─── NOTIFICATIONS ─────────────────────────────────────────────
+// Wake connected dashboards immediately. A timeout also refreshes other API workers.
+const changes = new (require('events').EventEmitter)()
+function notify(rows, options) {
+  const send = () => {
+    for (const id of new Set(rows.map(row => String(row.userId)))) changes.emit(id)
+  }
+  if (options.transaction) options.transaction.afterCommit(send)
+  else send()
+}
+Notification.afterCreate((row,options) => notify([row],options))
+Notification.afterBulkCreate(notify)
+router.get('/notifications/wait', verifyToken, (req,res) => {
+  const id = String(req.user.id)
+  const finish = () => res.sendStatus(204)
+  const timer = setTimeout(finish,25000)
+  changes.once(id,finish)
+  res.once('close',() => {
+    clearTimeout(timer)
+    changes.off(id,finish)
+  })
+})
+
 router.get("/notifications", verifyToken, async (req, res) => {
   try {
     const notifications = await Notification.findAll({
@@ -410,10 +410,10 @@ router.post("/forgot-password", async (req, res) => {
   if (!email) return res.status(400).json({ message: "Email is required." });
 
   try {
-    const user = await User.findOne({ where: { email } });
+    const user = await User.findOne({ where: { email, catalogOnly: false } });
     if (!user) {
       // Don't leak whether the email exists, just return success
-      return res.json({ message: "If that email exists, a reset link has been sent." });
+      return res.json({ message: "If the account exists, check your inbox. If no link arrives, retry later." });
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex");
@@ -430,7 +430,7 @@ router.post("/forgot-password", async (req, res) => {
     
     await sendPasswordResetEmail(user.email, resetLink);
 
-    res.json({ message: "If that email exists, a reset link has been sent." });
+    res.json({ message: "If the account exists, check your inbox. If no link arrives, retry later." });
   } catch (err) {
     console.error("Forgot password error:", err);
     res.status(500).json({ message: "Server error." });
@@ -441,7 +441,7 @@ router.post("/forgot-password", async (req, res) => {
 router.post("/reset-password", async (req, res) => {
   const { token, newPassword } = req.body;
   
-  if (!token || !newPassword) {
+  if (!token || typeof newPassword !== 'string' || newPassword.length < 6) {
     return res.status(400).json({ message: "Token and new password are required." });
   }
 
@@ -462,11 +462,12 @@ router.post("/reset-password", async (req, res) => {
 
     const newHashedPassword = await bcrypt.hash(newPassword, 10);
     
-    await user.update({
+    const [updated] = await User.update({
       password: newHashedPassword,
       resetToken: null,
       resetTokenExpiry: null
-    });
+    }, {where:{id:user.id,resetToken:hashedToken,resetTokenExpiry:{[Op.gt]:new Date()}}});
+    if (!updated) return res.status(400).json({message:'Invalid or expired reset token.'})
 
     res.json({ message: "Password has been successfully reset." });
   } catch (err) {
@@ -481,7 +482,7 @@ router.post("/verify-email", async (req, res) => {
   if (!token) return res.status(400).json({ message: "Token is required." });
 
   try {
-    const user = await User.findOne({ where: { verificationToken: token } });
+    const user = await User.findOne({ where: { verificationToken: token, catalogOnly: false } });
     if (!user) {
       return res.status(400).json({ message: "Invalid or expired verification token." });
     }
@@ -504,7 +505,7 @@ router.post("/resend-verification", async (req, res) => {
   if (!email) return res.status(400).json({ message: "Email is required." });
 
   try {
-    const user = await User.findOne({ where: { email } });
+    const user = await User.findOne({ where: { email, catalogOnly: false } });
     
     if (!user) {
       return res.json({ message: "If that email exists, a verification link has been sent." });
@@ -519,7 +520,7 @@ router.post("/resend-verification", async (req, res) => {
 
     const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
     const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
-    await sendVerificationEmail(user.email, verifyLink);
+    if (!await sendVerificationEmail(user.email, verifyLink)) return res.status(503).json({message:"Verification mail unavailable. Retry via Login → Resend verification."});
 
     res.json({ message: "A new verification link has been sent to your email." });
   } catch (err) {

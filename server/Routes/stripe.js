@@ -5,7 +5,12 @@ const verifyToken = require("../middleware/auth");
 const { User }    = require("../models");
 
 const router = express.Router();
-const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
+const configured = require('../environment').services.billing
+const stripe = configured ? Stripe(process.env.STRIPE_SECRET_KEY) : null
+router.use((req,res,next) => {
+  if (stripe || (req.method === 'GET' && req.path === '/status')) return next()
+  res.status(503).json({message:'Billing is not configured.'})
+})
 
 // ─── POST /api/stripe/checkout ───────────────────────────────
 router.post("/create-checkout-session", verifyToken, async (req, res) => {
@@ -21,7 +26,7 @@ router.post("/create-checkout-session", verifyToken, async (req, res) => {
       const customer = await stripe.customers.create({
         email: user.email, name: user.username,
         metadata: { userId: String(user.id) },
-      });
+      }, {idempotencyKey:'synith-customer-'+user.id});
       customerId = customer.id;
       await user.update({ stripeCustomerId: customerId });
     }
@@ -34,7 +39,7 @@ router.post("/create-checkout-session", verifyToken, async (req, res) => {
       success_url: `${process.env.CLIENT_URL}/subscription/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url:  `${process.env.CLIENT_URL}/subscription/cancel`,
       metadata:    { userId: String(user.id) },
-    });
+    }, {idempotencyKey:'synith-checkout-'+user.id+'-'+Math.floor(Date.now()/60000)});
 
     res.json({ url: session.url });
   } catch (err) {
@@ -43,48 +48,41 @@ router.post("/create-checkout-session", verifyToken, async (req, res) => {
   }
 });
 
-// ─── POST /api/stripe/verify-session ─────────────────────────
-// Called by SubscriptionSuccess.jsx after redirect.
-// This is the RELIABLE fallback — directly checks the Stripe session
-// and updates the DB if webhook hasn't fired yet.
-router.post("/verify-session", verifyToken, async (req, res) => {
-  const { sessionId } = req.body;
-  if (!sessionId) return res.status(400).json({ message: "Missing session_id." });
-
-  try {
-    // Fetch the session directly from Stripe
-    const session = await stripe.checkout.sessions.retrieve(sessionId, {
-      expand: ["subscription"],
-    });
-
-    // Must belong to this user's customer
-    const user = await User.findByPk(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    if (session.payment_status !== "paid") {
-      return res.json({ status: "pending" });
-    }
-
-    // Session is paid — update DB regardless of whether webhook fired
-    const sub = session.subscription;
-    await user.update({
-      subscriptionStatus:   "premium",
-      stripeSubscriptionId: typeof sub === "string" ? sub : sub?.id,
-      stripeCustomerId:     session.customer,
-      subscriptionEndsAt:   sub?.current_period_end
-        ? new Date(sub.current_period_end * 1000)
-        : null,
-    });
-
-    res.json({
-      status: "premium",
-      endsAt: user.subscriptionEndsAt,
-    });
-  } catch (err) {
-    console.error("verify-session error:", err.message);
-    res.status(500).json({ message: "Could not verify session.", detail: err.message });
+function plan(subscription) {
+  const item = subscription.items?.data?.find(i => i.price.id === process.env.STRIPE_PRICE_ID)
+  const ends = item?.current_period_end || subscription.current_period_end
+  const enabled = item && ['active','trialing'].includes(subscription.status)
+  return {
+    subscriptionStatus: enabled ? 'premium' : 'free',
+    stripeSubscriptionId: subscription.status === 'canceled' ? null : subscription.id,
+    subscriptionEndsAt: enabled && ends ? new Date(ends * 1000) : null
   }
-});
+}
+
+function ownsCheckout(user, session) {
+  return user.stripeCustomerId && session.customer === user.stripeCustomerId &&
+    session.metadata?.userId === String(user.id) && session.mode === 'subscription'
+}
+
+router.post('/verify-session', verifyToken, async (req,res) => {
+  const {sessionId} = req.body
+  if (!sessionId) return res.status(400).json({message:'Missing session ID.'})
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId, {expand:['subscription']})
+    const user = await User.findByPk(req.user.id)
+    if (!user || !ownsCheckout(user, session)) return res.status(403).json({message:"Checkout account mismatch."})
+    const sub = session.subscription
+    if (session.status !== 'complete' || session.payment_status !== 'paid' || !sub ||
+        sub.customer !== session.customer || plan(sub).subscriptionStatus !== 'premium') {
+      return res.json({status:'pending'})
+    }
+    await user.update(plan(sub))
+    res.json({status:'premium',endsAt:user.subscriptionEndsAt})
+  } catch (error) {
+    console.error('Checkout verification failed',error.type)
+    res.status(502).json({message:'Could not verify payment.'})
+  }
+})
 
 // ─── GET /api/stripe/status ──────────────────────────────────
 router.get("/status", verifyToken, async (req, res) => {
@@ -130,51 +128,31 @@ router.post("/webhook", async (req, res) => {
   }
 
   try {
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session    = event.data.object;
-        const customerId = session.customer;
-        const subId      = session.subscription;
-        const sub = await stripe.subscriptions.retrieve(subId);
-        await User.update({
-          subscriptionStatus:   "premium",
-          stripeSubscriptionId: subId,
-          subscriptionEndsAt:   new Date(sub.current_period_end * 1000),
-        }, { where: { stripeCustomerId: customerId } });
-        break;
-      }
-      case "invoice.paid": {
-        const invoice    = event.data.object;
-        const customerId = invoice.customer;
-        if (invoice.subscription) {
-          const sub = await stripe.subscriptions.retrieve(invoice.subscription);
-          await User.update({
-            subscriptionStatus: "premium",
-            subscriptionEndsAt: new Date(sub.current_period_end * 1000),
-          }, { where: { stripeCustomerId: customerId } });
+    const object = event.data.object
+    const checkout = event.type === 'checkout.session.completed'
+    const invoice = ['invoice.paid','invoice.payment_failed'].includes(event.type)
+    const changed = ['customer.subscription.updated','customer.subscription.deleted'].includes(event.type)
+    if (checkout || invoice || changed) {
+      const id = changed ? object.id : object.subscription || object.parent?.subscription_details?.subscription
+      const user = object.customer && await User.findOne({where:{stripeCustomerId:object.customer}})
+      if (user && id && (checkout ? ownsCheckout(user,object) : user.stripeSubscriptionId === id)) {
+        if (event.type === 'customer.subscription.deleted') {
+          await User.update(plan({...object,status:'canceled'}),{where:{id:user.id,stripeSubscriptionId:id}})
+        } else {
+          // Retrieve current state so a delayed invoice cannot restore an expired plan.
+          const sub = await stripe.subscriptions.retrieve(id)
+          if (sub.customer !== object.customer) throw new Error('Billing customer mismatch')
+          if (!checkout || (object.payment_status === 'paid' && plan(sub).subscriptionStatus === 'premium')) {
+            await User.update(plan(sub),{where:checkout ? {id:user.id} : {id:user.id,stripeSubscriptionId:id}})
+          }
         }
-        break;
-      }
-      case "invoice.payment_failed": {
-        await User.update(
-          { subscriptionStatus: "free" },
-          { where: { stripeCustomerId: event.data.object.customer } }
-        );
-        break;
-      }
-      case "customer.subscription.deleted": {
-        await User.update(
-          { subscriptionStatus: "free", stripeSubscriptionId: null, subscriptionEndsAt: null },
-          { where: { stripeCustomerId: event.data.object.customer } }
-        );
-        break;
       }
     }
+    res.json({received:true})
   } catch (err) {
-    console.error("Webhook handler error:", err.message);
+    console.error('Webhook processing failed',err.type || err.name)
+    res.status(500).json({received:false})
   }
+})
 
-  res.json({ received: true });
-});
-
-module.exports = router;
+module.exports = router

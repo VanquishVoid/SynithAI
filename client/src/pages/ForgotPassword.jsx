@@ -1,9 +1,12 @@
+import useServices from '../useServices'
+import { BASE } from '../config'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import '../styles/Auth.css'
 
 export default function ForgotPassword() {
-  const navigate = useNavigate()
+  const services = useServices()
+
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -16,7 +19,7 @@ export default function ForgotPassword() {
     setLoading(true)
 
     try {
-      const res = await fetch('http://localhost:5000/api/auth/forgot-password', {
+      const res = await fetch(`${BASE}/api/auth/forgot-password`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
@@ -54,7 +57,8 @@ export default function ForgotPassword() {
         <h1 className="auth-title">Forgot Password?</h1>
         <p className="auth-subtitle">Enter your email and we'll send you a reset link.</p>
 
-        {error && <div className="auth-error">{error}</div>}
+        {services && !services.mail && <div role="status" className="auth-error">Password reset emails are temporarily unavailable.</div>}
+          {error && <div className="auth-error">{error}</div>}
         {message && <div className="auth-success">{message}</div>}
 
         {!message && (
@@ -73,7 +77,7 @@ export default function ForgotPassword() {
               </div>
             </div>
 
-            <button type="submit" className="auth-btn" disabled={loading}>
+            <button type="submit" className="auth-btn" disabled={loading || !services?.mail}>
               {loading ? <span className="btn-spinner" /> : 'Send Reset Link'}
             </button>
           </form>

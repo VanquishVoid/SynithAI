@@ -1,27 +1,18 @@
+import { useState } from 'react'
+import { useCatalog } from '../useCatalog'
 import { useNavigate } from 'react-router-dom'
 import Navbar from './Navbar'
 import '../styles/LandingPage.css'
 
-const CATEGORIES = [
-  { icon: '🔥', label: 'Trending Now',      count: '1.2k tracks' },
-  { icon: '🌙', label: 'Late Night R&B',    count: '840 tracks'  },
-  { icon: '⚡', label: 'Hip Hop Bangers',   count: '2.3k tracks' },
-  { icon: '🌿', label: 'Lo-Fi Focus',       count: '670 tracks'  },
-  { icon: '🎸', label: 'Indie Picks',       count: '980 tracks'  },
-  { icon: '🌸', label: 'K-Pop Charts',      count: '1.5k tracks' },
-  { icon: '🎹', label: 'Acoustic Sessions', count: '430 tracks'  },
-  { icon: '✨', label: 'New Releases',      count: '3.1k tracks' },
-]
-
-const FEATURED = [
-  { title: 'New Releases',      desc: 'Check out the latest songs from your favorite artists.',         tag: 'POPULAR' },
-  { title: 'Chill Vibes',        desc: 'Soft beats to wind down and relax anytime.',               tag: 'CHILL'   },
-  { title: 'AI DJ',   desc: 'Voice DJ that adapts to your mood.',    tag: 'AI'      },
-]
-
 export default function DiscoverPage() {
   const navigate = useNavigate()
 
+  const { songs, artists, message } = useCatalog()
+  const [query, setQuery] = useState('')
+  const names = new Map(artists.map(a => [a.id, a.username]))
+  const featured = songs.map(song => ({
+    title: song.title, tag: song.genre || 'Single', desc: names.get(song.artistId) || 'Independent artist'
+  })).filter(item => [item.title, item.tag, item.desc].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <>
       <div className="hero-bg" />
@@ -34,13 +25,13 @@ export default function DiscoverPage() {
           <div className="ip-hero__inner">
             <span className="ip-eyebrow">&nbsp; Browse Everything &nbsp;</span>
             <h1 className="ip-heading">Discover <span className="ip-heading--accent">Music</span></h1>
-            <p className="ip-lead">Explore curated genres, trending playlists, and AI-powered picks made just for you.</p>
+            <p className="ip-lead">Browse the latest approved releases. Sign up to listen.</p>
 
             {/* Search */}
             <div className="ip-search">
               <span className="ip-search__icon">🔍</span>
-              <input className="ip-search__input" type="text" placeholder="Search songs, artists, or moods…" />
-              <button className="btn-primary ip-search__btn" onClick={() => navigate('/Register')}>Search</button>
+              <input value={query} onChange={e => setQuery(e.target.value)} className="ip-search__input" type="text" placeholder="Search songs, artists, or genres…" />
+              <button className="btn-primary ip-search__btn" onClick={() => setQuery('')}>Clear</button>
             </div>
           </div>
         </section>
@@ -52,10 +43,11 @@ export default function DiscoverPage() {
         <section className="ip-section">
           <header className="ip-section__hd">
             <h2 className="ip-section__title">FEATURED</h2>
-            <span className="ip-section__meta">{FEATURED.length} category</span>
+            <span className="ip-section__meta">{featured.length} {featured.length === 1 ? 'track' : 'tracks'}</span>
           </header>
+          {!featured.length && <p role="status">{message || "No matching tracks."}</p>}
           <div className="ip-featured-grid">
-            {FEATURED.map((item, i) => (
+            {featured.map((item, i) => (
               <div className="ip-feat-card" key={i} onClick={() => navigate('/Register')}>
                 <div className="ip-feat-card__art">
                   <span className="ip-feat-card__play">▶</span>

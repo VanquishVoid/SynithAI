@@ -1,11 +1,12 @@
+const {serve, streamUrl, stream} = require('../media')
 // ─────────────────────────────────────────────────────────────
 // Routes/songs.js
-// Public streaming + protected song listing + usage enforcement
+// Ticketed streaming + protected song listing + usage enforcement
 // + Genius lyrics scraper (replaces Musixmatch)
 // ─────────────────────────────────────────────────────────────
 
 const express     = require("express");
-const path        = require("path");
+
 const axios       = require("axios");
 const cheerio     = require("cheerio");
 const verifyToken = require("../middleware/auth");
@@ -16,16 +17,6 @@ const router = express.Router();
 // ── Constants ────────────────────────────────────────────────
 const FREE_DAILY_LIMIT = 20;
 const FREE_SKIP_LIMIT  = 6;
-
-// ── Helper: reset daily counters if stale ────────────────────
-async function resetCountersIfNeeded(user) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (!user.lastResetDate || user.lastResetDate.toString().slice(0, 10) !== today) {
-    await user.update({ dailyPlays: 0, skipsUsed: 0, lastResetDate: today });
-    user.dailyPlays = 0;
-    user.skipsUsed  = 0;
-  }
-}
 
 async function fetchGeniusLyrics(artist, title) {
   const token = process.env.GENIUS_ACCESS_TOKEN
@@ -61,21 +52,8 @@ async function fetchGeniusLyrics(artist, title) {
   return lyrics || null
 }
 
-// ─── PUBLIC: Stream MP3 ───────────────────────────────────────
-router.get("/stream/:filename", (req, res) => {
-  const filePath = path.join(__dirname, "..", "uploads", "songs", req.params.filename);
-  res.sendFile(filePath, (err) => {
-    if (err && !res.headersSent) res.status(404).json({ message: "Audio file not found." });
-  });
-});
-
-// ─── PUBLIC: Serve cover image ────────────────────────────────
-router.get("/cover/:filename", (req, res) => {
-  const filePath = path.join(__dirname, "..", "uploads", "covers", req.params.filename);
-  res.sendFile(filePath, (err) => {
-    if (err && !res.headersSent) res.status(404).json({ message: "Cover not found." });
-  });
-});
+router.get('/stream/:filename',stream)
+router.get('/cover/:filename',serve('covers'))
 
 // ─── PROTECTED routes below ───────────────────────────────────
 router.use(verifyToken);
@@ -103,6 +81,14 @@ router.get("/lyrics", async (req, res) => {
     return res.status(403).json({ message: "Lyrics are available for Elite members only.", code: "NOT_PREMIUM" });
   }
 
+  if (req.query.songId) {
+    try {
+      const song = await Song.unscoped().findOne({
+        where:{id:req.query.songId,status:'approved'},attributes:['lyrics']
+      })
+      if (song?.lyrics) return res.json({lyrics:song.lyrics,source:'artist'})
+    } catch { return res.status(500).json({message:'Cannot load lyrics.'}) }
+  }
   const { artist = "", title = "" } = req.query;
   if (!title.trim() || !artist.trim()) {
     return res.status(400).json({ message: "Both artist and title are required." });
@@ -163,106 +149,61 @@ router.get("/lyrics", async (req, res) => {
   }
 });
 
-// ─── POST: Increment play count + enforce daily limit ─────────
-router.post("/:id/play", async (req, res) => {
-  try {
-    const song = await Song.findByPk(req.params.id);
-    if (!song || song.status !== "approved") {
-      return res.status(404).json({ message: "Song not found." });
-    }
-
-    const user = await User.findByPk(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    const isPremium = user.subscriptionStatus === "premium";
-    await resetCountersIfNeeded(user);
-
-    if (!isPremium && user.dailyPlays >= FREE_DAILY_LIMIT) {
-      return res.status(403).json({
-        message: "Daily play limit reached.",
-        code:    "DAILY_LIMIT",
-        limit:   FREE_DAILY_LIMIT,
-        isPremium: false,
-      });
-    }
-
-    await Promise.all([
-      song.increment("plays"),
-      isPremium ? Promise.resolve() : user.increment("dailyPlays"),
-    ]);
-
-    res.json({
-      plays:      (song.plays || 0) + 1,
-      dailyPlays: isPremium ? null : user.dailyPlays + 1,
-      limit:      isPremium ? null : FREE_DAILY_LIMIT,
-      isPremium,
-    });
-  } catch (err) {
-    console.error("Songs /play error:", err.message);
-    res.status(500).json({ message: "Server error." });
+// Serialize updates for each listener so concurrent requests share the same allowance.
+const {sequelize} = require('../models')
+function usage(action) {
+  return async (req,res,next) => {
+    try {
+      const [status,data] = await sequelize.transaction(async transaction => {
+        const user = await User.findByPk(req.user.id,{transaction,lock:true})
+        if (!user) return [404,{message:'User not found.'}]
+        const premium = user.subscriptionStatus === 'premium'
+        const now = new Date()
+        const day = now.toISOString().slice(0,10)
+        const hour = new Date(now).setUTCMinutes(0,0,0)
+        if (day !== user.lastResetDate) {
+          user.dailyPlays = 0
+          user.lastResetDate = day
+        }
+        if (user.skipWindow?.getTime() !== hour) {
+          user.skipsUsed = 0
+          user.skipWindow = new Date(hour)
+        }
+        let plays, audio
+        if (action === 'play') {
+          if (!premium && user.dailyPlays >= FREE_DAILY_LIMIT)
+            return [403,{message:'Daily play limit reached.',code:'DAILY_LIMIT',limit:FREE_DAILY_LIMIT}]
+          const song = await Song.findOne({where:{id:req.params.id,status:'approved'},transaction,lock:true})
+          if (!song) return [404,{message:'Song not found.'}]
+          await require('../history').record(user.id,song.id,transaction)
+          song.plays++
+          await song.save({transaction})
+          plays = song.plays
+          audio = streamUrl(song.filePath)
+          if (!premium) user.dailyPlays++
+        }
+        if (action === 'skip' && !premium) {
+          if (user.skipsUsed >= FREE_SKIP_LIMIT)
+            return [403,{message:'Hourly skip limit reached.',code:'SKIP_LIMIT',limit:FREE_SKIP_LIMIT}]
+          user.skipsUsed++
+        }
+        await user.save({transaction})
+        const remaining = premium ? null : Math.max(0,FREE_SKIP_LIMIT-user.skipsUsed)
+        return [200,{isPremium:premium, plays, streamUrl:audio, dailyPlays:premium?null:user.dailyPlays,
+          dailyLimit:premium?null:FREE_DAILY_LIMIT,
+          playsRemaining:premium?null:Math.max(0,FREE_DAILY_LIMIT-user.dailyPlays),
+          skipsUsed:premium?null:user.skipsUsed,skipLimit:premium?null:FREE_SKIP_LIMIT,
+          skipsRemaining:remaining, remaining, limit:premium?null:action==='play'?FREE_DAILY_LIMIT:FREE_SKIP_LIMIT}]
+      })
+      res.status(status).json(data)
+    } catch(err) { next(err) }
   }
-});
-
-// ─── POST: Track a skip ───────────────────────────────────────
-router.post("/:id/skip", async (req, res) => {
-  try {
-    const user = await User.findByPk(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    const isPremium = user.subscriptionStatus === "premium";
-    if (isPremium) {
-      return res.json({ skipsUsed: 0, limit: null, isPremium: true });
-    }
-
-    await resetCountersIfNeeded(user);
-
-    if (user.skipsUsed >= FREE_SKIP_LIMIT) {
-      return res.status(403).json({
-        message:  "Hourly skip limit reached.",
-        code:     "SKIP_LIMIT",
-        limit:    FREE_SKIP_LIMIT,  
-        skipsUsed: user.skipsUsed,
-        isPremium: false,
-      });
-    }
-
-    await user.increment("skipsUsed");
-
-    res.json({
-      skipsUsed: user.skipsUsed + 1,
-      limit:     FREE_SKIP_LIMIT,
-      remaining: FREE_SKIP_LIMIT - (user.skipsUsed + 1),
-      isPremium: false,
-    });
-  } catch (err) {
-    console.error("Songs /skip error:", err.message);
-    res.status(500).json({ message: "Server error." });
-  }
-});
-
-// ─── GET: User's current usage stats ─────────────────────────
-router.get("/my-usage", async (req, res) => {
-  try {
-    const user = await User.findByPk(req.user.id);
-    if (!user) return res.status(404).json({ message: "User not found." });
-
-    await resetCountersIfNeeded(user);
-
-    const isPremium = user.subscriptionStatus === "premium";
-
-    res.json({
-      isPremium,
-      dailyPlays:     isPremium ? null : user.dailyPlays,
-      dailyLimit:     isPremium ? null : FREE_DAILY_LIMIT,
-      playsRemaining: isPremium ? null : Math.max(0, FREE_DAILY_LIMIT - user.dailyPlays),
-      skipsUsed:      isPremium ? null : user.skipsUsed,
-      skipLimit:      isPremium ? null : FREE_SKIP_LIMIT,
-      skipsRemaining: isPremium ? null : Math.max(0, FREE_SKIP_LIMIT - user.skipsUsed),
-    });
-  } catch (err) {
-    console.error("Songs /my-usage error:", err.message);
-    res.status(500).json({ message: "Server error." });
-  }
-});
-
-module.exports = router;
+}
+router.post('/:id/play',usage('play'))
+router.post('/:id/skip',usage('skip'))
+router.get('/history', async (req,res,next) => {
+  try { res.json(await require('../history').recent(req.user.id)) }
+  catch (error) { next(error) }
+})
+router.get('/my-usage',usage('read'))
+module.exports = router

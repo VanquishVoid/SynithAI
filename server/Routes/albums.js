@@ -1,8 +1,7 @@
+const {commitUploads, removeMedia, uploader} = require('../media')
 // Routes/albums.js
 const express     = require("express");
-const multer      = require("multer");
-const path        = require("path");
-const fs          = require("fs");
+
 const verifyToken = require("../middleware/auth");
 const { Album, AlbumSong, Song, User, Follower, Notification } = require("../models");
 
@@ -10,18 +9,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 // ── Cover art upload ─────────────────────────────────────────
-const coversDir = path.join(__dirname, "..", "uploads", "covers");
-if (!fs.existsSync(coversDir)) fs.mkdirSync(coversDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (_, __, cb) => cb(null, coversDir),
-  filename:    (_, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random()*1e6)}${path.extname(file.originalname).toLowerCase()}`),
-});
-const upload = multer({
-  storage,
-  fileFilter: (_, file, cb) => file.mimetype.startsWith("image/") ? cb(null, true) : cb(new Error("Images only")),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
-});
+const upload = uploader('covers', false)
 
 // ─── Helper: check artist is approved ────────────────────────
 async function requireApprovedArtist(req, res) {
@@ -48,7 +36,7 @@ router.get("/my", async (req, res) => {
         }],
         order: [["trackNo","ASC"]],
       }],
-      order: [["createdAt","DESC"]],
+      order: [["createdAt","DESC"],[{model:AlbumSong,as:"tracks"},"trackNo","ASC"]],
     });
     res.json(albums);
   } catch (err) {
@@ -66,16 +54,16 @@ router.get("/published", async (req, res) => {
       include: [
         { model: User, as: "artist", attributes: ["username", "avatarPath"] },
         {
-          model: AlbumSong, as: "tracks",
+          model: AlbumSong, as: "tracks", required: false,
           include: [{
-            model: Song, as: "song",
+            model: Song, as: "song", required: true, where: { status: "approved" },
             attributes: ["id","title","genre","coverPath","filePath","plays","status"],
             include: [{ model: User, as: "artist", attributes: ["username"] }]
           }],
-          order: [["trackNo","ASC"]],
+
         },
       ],
-      order: [["createdAt","DESC"]],
+      order: [["createdAt","DESC"],[{model:AlbumSong,as:"tracks"},"trackNo","ASC"]],
     });
     res.json(albums);
   } catch (err) {
@@ -91,12 +79,12 @@ router.get("/:id", async (req, res) => {
       include: [
         { model: User, as: "artist", attributes: ["username", "avatarPath"] },
         {
-          model: AlbumSong, as: "tracks",
+          model: AlbumSong, as: "tracks", required: false,
           include: [{
-            model: Song, as: "song",
+            model: Song, as: "song", required: true, where: { status: "approved" },
             include: [{ model: User, as: "artist", attributes: ["username", "avatarPath"] }]
           }],
-          order: [["trackNo","ASC"]],
+
         },
       ],
     });
@@ -115,22 +103,21 @@ router.post("/", upload.single("cover"), async (req, res) => {
 
   const { title, description, genre } = req.body;
   if (!title?.trim()) {
-    if (req.file) fs.unlinkSync(req.file.path);
     return res.status(400).json({ message: "Album title is required." });
   }
 
   try {
-    const album = await Album.create({
+    const album = await commitUploads(req,res,()=>Album.create({
       artistId:    req.user.id,
       title:       title.trim(),
       description: description || null,
       genre:       genre       || null,
       coverPath:   req.file    ? req.file.filename : null,
       status:      "draft",
-    });
+    }))
+    if (!album) return
     res.status(201).json({ message: "Album created.", album });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     console.error("POST /albums error:", err.message);
     res.status(500).json({ message: "Server error." });
   }
@@ -151,19 +138,14 @@ router.put("/:id", upload.single("cover"), async (req, res) => {
     if (title?.trim()) updates.title = title.trim();
     if (description !== undefined) updates.description = description;
     if (genre !== undefined) updates.genre = genre;
-    if (req.file) {
-      // Delete old cover if exists
-      if (album.coverPath) {
-        const oldPath = path.join(coversDir, album.coverPath);
-        if (fs.existsSync(oldPath)) fs.unlinkSync(oldPath);
-      }
-      updates.coverPath = req.file.filename;
-    }
-
-    await album.update(updates);
+    const previousImage = album.coverPath
+    const saved = await commitUploads(req,res,()=>{
+      if (req.file) updates.coverPath = req.file.filename;
+      return album.update(updates);
+    },previousImage)
+    if (!saved) return
     res.json({ message: "Album updated.", album });
   } catch (err) {
-    if (req.file) fs.unlinkSync(req.file.path);
     res.status(500).json({ message: "Server error." });
   }
 });
@@ -179,9 +161,12 @@ router.post("/:id/publish", async (req, res) => {
     if (!album) return res.status(404).json({ message: "Album not found." });
 
     // Must have at least 1 song
-    const trackCount = await AlbumSong.count({ where: { albumId: album.id } });
+    const trackCount = await AlbumSong.count({
+      where:{albumId:album.id},
+      include:[{model:Song,as:'song',required:true,where:{status:'approved'}}]
+    });
     if (trackCount === 0) {
-      return res.status(400).json({ message: "Add at least one song before publishing." });
+      return res.status(400).json({ message: "Add at least one approved song before publishing." });
     }
 
     await album.update({ status: "published" });
@@ -232,13 +217,14 @@ router.delete("/:id", async (req, res) => {
     const album = await Album.findOne({ where: { id: req.params.id, artistId: req.user.id } });
     if (!album) return res.status(404).json({ message: "Album not found." });
 
-    if (album.coverPath) {
-      const coverPath = path.join(coversDir, album.coverPath);
-      if (fs.existsSync(coverPath)) fs.unlinkSync(coverPath);
-    }
-
-    await AlbumSong.destroy({ where: { albumId: album.id } });
-    await album.destroy();
+    const {sequelize, SavedAlbum} = require('../models')
+    await sequelize.transaction(async transaction => {
+      const where = {albumId:album.id}
+      await SavedAlbum.destroy({where,transaction})
+      await AlbumSong.destroy({where,transaction})
+      await album.destroy({transaction})
+    })
+    await removeMedia(req,'covers',album.coverPath)
     res.json({ message: "Album deleted." });
   } catch (err) {
     res.status(500).json({ message: "Server error." });
