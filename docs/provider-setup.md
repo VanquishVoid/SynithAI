@@ -42,7 +42,7 @@ MAIL_FROM="Synith AI <YOUR_SENDER@gmail.com>"
 GEMINI_API_KEY="YOUR_AI_STUDIO_KEY"
 ```
 
-Check project quota and pricing before testing. The app sends catalog and preference data to Gemini when enabled. Its [current integration](../server/services/gemini.js) uses a [legacy SDK](https://ai.google.dev/gemini-api/docs/libraries). Google [documents automatic routing](https://ai.google.dev/gemini-api/docs/deprecations) for the primary 2.5 Flash model and limits access to 2.5 Flash-Lite. Verify a real response on a fresh project. The app falls back to local results when a provider request fails.
+Check project quota and pricing before testing. The app sends catalog and preference data to Gemini when enabled. Its [current integration](../server/services/gemini.js) uses a [legacy SDK](https://ai.google.dev/gemini-api/docs/libraries). The server tries `gemini-3.1-flash-lite` first, then `gemini-flash-latest`. Verify a generation request when changing projects. A successful model listing alone does not guarantee that generation works. The app falls back to local results when a provider request fails.
 
 ## 4. Stripe subscriptions
 

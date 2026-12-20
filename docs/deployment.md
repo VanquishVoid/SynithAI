@@ -4,6 +4,16 @@ Use one [Render Node web service](https://render.com/docs/deploy-node-express-ap
 
 **Use a preview first.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes, discards local writes and blocks outbound SMTP ports 25, 465 and 587. Its cold starts can delay Stripe events. Leave mail disabled for a free preview. Listeners and artists can register and log in, but email verification and password recovery need SMTP. For reliable hosting with the existing Gmail setup, use an always-on web service that allows SMTP. Monitor both Render bandwidth and Neon Free compute, storage and transfer. Open dashboard tabs can keep Neon awake.
 
+### Existing Free preview
+
+[SynithAI](https://synithai.onrender.com) runs on the `feat/neon-migration-platform-stabilization` branch in Singapore. Automatic deploys are off. After CI passes, deploy the tested commit manually. This preview shares the development Neon database and media with local development. It uses its own JWT secret and Stripe sandbox webhook. SMTP is disabled.
+
+For this service, non-secret settings use Render environment variables. The credentials listed below are loaded from the Render secret file `synith.env`. Edit that file in the Environment tab when rotating credentials. The start command sets the public origin from Render and loads the file at runtime.
+
+```sh
+CLIENT_URL="$RENDER_EXTERNAL_URL" node --env-file=/etc/secrets/synith.env server/server.js
+```
+
 ## 1. Prepare the release
 
 1. Push the committed branch from the repository root when you are ready. Use `git push origin feat/neon-migration-platform-stabilization` or merge the reviewed branch and deploy the merge. Check that GitHub Actions passes. The repository already tracks catalog media. Check repository visibility, streaming rights and lyric display rights before publishing.
