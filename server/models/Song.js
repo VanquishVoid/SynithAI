@@ -22,6 +22,7 @@ module.exports = (sequelize) => {
         type: DataTypes.STRING(80),
         allowNull: true,
       },
+      lyrics: {type:DataTypes.TEXT,allowNull:true},
       description: {
         type: DataTypes.TEXT,
         allowNull: true,
@@ -60,6 +61,7 @@ module.exports = (sequelize) => {
       },
     },
     {
+      defaultScope: {attributes:{exclude:['lyrics']}},
       tableName: "songs",
       freezeTableName: true,
       timestamps: true,

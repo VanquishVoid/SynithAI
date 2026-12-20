@@ -19,6 +19,7 @@ function verifyToken(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!decoded.id || decoded.aud) return res.sendStatus(401)
     req.user = decoded; // { id, role }
     next();
   // ... inside verifyToken function

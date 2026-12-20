@@ -1,3 +1,4 @@
+import { BASE } from '../config'
 import { useState, useEffect, useRef } from 'react'
 import { Link, useParams, useNavigate } from 'react-router-dom'
 import '../styles/Auth.css'
@@ -15,7 +16,7 @@ export default function VerifyEmail() {
 
     async function verify() {
       try {
-        const res = await fetch('http://localhost:5000/api/auth/verify-email', {
+        const res = await fetch(`${BASE}/api/auth/verify-email`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token })

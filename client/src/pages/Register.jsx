@@ -1,8 +1,11 @@
+import useServices from '../useServices'
+import { BASE } from '../config'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../styles/Auth.css'
 
 export default function Register() {
+  const services = useServices()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' })
   const [isArtist, setIsArtist] = useState(false)
@@ -21,7 +24,7 @@ export default function Register() {
     }
     setLoading(true)
     try {
-      const res = await fetch('http://localhost:5000/api/auth/register', {
+      const res = await fetch(`${BASE}/api/auth/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -141,9 +144,10 @@ export default function Register() {
             </div>
           </div>
 
+          {services && !services.mail && <div role="status" className="auth-error">Registration requires email delivery. Please try again later.</div>}
           {error && <div className="auth-error">{error}</div>}
 
-          <button className="auth-btn" type="submit" disabled={loading}>
+          <button className="auth-btn" type="submit" disabled={loading || !services?.mail}>
             {loading
               ? <span className="btn-spinner"></span>
               : isArtist ? '🎤 Register & Apply as Artist' : 'Create Account'

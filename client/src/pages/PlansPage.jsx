@@ -1,3 +1,4 @@
+import useServices from '../useServices'
 import { useNavigate } from 'react-router-dom'
 import Navbar from './Navbar'
 import '../styles/LandingPage.css'
@@ -8,7 +9,7 @@ const PLANS = [
     price: '₱0',
     period: 'forever',
     tag: 'BASIC',
-    features: ['Explore all genres', 'Limited skips and plays', 'Ads supporter', 'Standard audio quality', 'Stream all public songs'],
+    features: ['Explore all genres', '20 plays per day', '6 skips per hour', 'Save music to your library', 'Stream all public songs'],
     cta: 'Start Free',
     primary: false,
   },
@@ -17,7 +18,7 @@ const PLANS = [
     price: '₱199',
     period: 'per month',
     tag: 'MOST POPULAR',
-    features: ['Unlimited streaming', 'Voice DJ', 'No ads', 'HD audio quality', 'Elite Badge on profile'],
+    features: ['Unlimited streaming', 'Voice DJ', 'Mood queues', 'Personalized recommendations', 'Elite Badge on profile'],
     cta: 'Get Elite',
     primary: true,
   },
@@ -25,11 +26,11 @@ const PLANS = [
 
 const FAQS = [
   { q: 'Can I cancel anytime?',           a: 'Yes. Cancel your plan at any time with no fees or penalties.' },
-  { q: 'Is there a student discount?',    a: 'We offer 50% off Premium for verified students. Apply via your dashboard.' },
-  { q: 'What payment methods are accepted?', a: 'GCash, PayMaya, credit/debit cards, and bank transfer.' },
+  { q: 'What payment methods are accepted?', a: 'Credit and debit cards through Stripe.' },
 ]
 
 export default function PlansPage() {
+  const services = useServices()
   const navigate = useNavigate()
 
   return (
@@ -71,9 +72,10 @@ export default function PlansPage() {
                 </ul>
                 <button
                   className={plan.primary ? 'btn-primary ip-plan-card__cta' : 'btn-secondary ip-plan-card__cta'}
-                  onClick={() => navigate('/Register')}
+                  disabled={!services?.mail || (plan.primary && !services?.billing)}
+                  onClick={() => navigate('/register')}
                 >
-                  {plan.cta}
+                  {!services ? 'Checking availability…' : plan.primary && !services.billing ? 'Billing unavailable' : !services.mail ? 'Registration unavailable' : plan.cta}
                 </button>
               </div>
             ))}

@@ -1,0 +1,48 @@
+/* Artist and administrator dashboards share a compact header on phones. */
+@media (max-width: 800px) {
+  .staff-shell { flex-direction: column; }
+  .staff-shell .sidebar {
+    position: sticky;
+    width: 100%;
+    min-height: 0;
+    padding-bottom: 0 !important;
+    border: 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .staff-shell .sidebar-logo { padding: 8px 14px; }
+  .staff-shell .sidebar-logo .role-badge { display: inline-flex; margin: 0 0 0 10px; }
+  .staff-shell .sidebar-avatar-btn { width: 34px; height: 34px; }
+  .staff-shell .sidebar-nav {
+    display: grid;
+    grid-template-columns: repeat(5,minmax(0,1fr));
+    padding: 5px;
+    gap: 3px;
+  }
+  .staff-shell .nav-item {
+    flex-direction: column;
+    justify-content: center;
+    font-size: clamp(10px,2.7vw,13px);
+    text-align: center;
+    position: relative;
+    padding: 7px 1px;
+    gap: 4px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  .staff-shell .nav-item > span:not(.nav-icon) { position: absolute; top: 0; right: 0; }
+  .staff-shell .dash-main { margin-left: 0; min-height: 0; width: 100%; }
+  .staff-shell .topbar { position: static; min-height: 46px; height: auto; padding: 6px 14px; }
+  .staff-shell .dash-content { min-width: 0; padding: 14px; gap: 14px; }
+  .staff-shell .dash-content > * { min-width: 0; max-width: 100%; }
+  .staff-shell .welcome-banner { padding: 18px; gap: 10px; }
+  .staff-shell .welcome-title { font-size: 25px; overflow-wrap: anywhere; }
+  .staff-shell .stat-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .staff-shell .stat-card, .staff-shell .card, .staff-shell .analytics-card { padding: 14px; min-width: 0; }
+  .staff-shell .card-title, .staff-shell .section-header { flex-wrap: wrap; gap: 8px; }
+  .staff-shell .card:has(.data-table) { overflow-x: auto; }
+  .staff-shell .data-table { min-width: 560px; }
+  .staff-shell .song-review-card { flex-direction: column; gap: 12px; padding: 14px; }
+  .staff-shell .song-review-card > * { min-width: 0; }
+  .staff-shell .admin-app-info-grid, .staff-shell .profile-edit-grid { grid-template-columns: 1fr; }
+  .staff-shell .profile-edit-grid .form-group { grid-column: auto !important; }
+}

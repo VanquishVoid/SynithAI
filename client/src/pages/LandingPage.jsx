@@ -65,7 +65,7 @@ export default function LandingPage() {
   const typed = useTypewriter(TYPEWRITER_TEXTS)
 
   // Generate particles data once
-  const particles = useRef(
+  const [particles] = useState(() =>
     Array.from({ length: 22 }, (_, i) => ({
       id: i,
       size: Math.random() * 60 + 10,
@@ -73,17 +73,17 @@ export default function LandingPage() {
       duration: Math.random() * 12 + 8,
       delay: Math.random() * 10,
     }))
-  ).current
+  )
 
   // Generate waveform bars data once
-  const bars = useRef(
+  const [bars] = useState(() =>
     Array.from({ length: 90 }, (_, i) => ({
       id: i,
       height: Math.random() * 55 + 10,
       duration: Math.random() * 0.8 + 0.4,
       delay: Math.random() * 1,
     }))
-  ).current
+  )
 
   // Double marquee items for seamless loop
   const marqueeItems = [...MARQUEE_ITEMS, ...MARQUEE_ITEMS, ...MARQUEE_ITEMS, ...MARQUEE_ITEMS]

@@ -1,21 +1,24 @@
+import { useState } from 'react'
+import { useCatalog } from '../useCatalog'
 import { useNavigate } from 'react-router-dom'
 import Navbar from './Navbar'
 import '../styles/LandingPage.css'
 
-const ARTISTS = [
-  { name: 'RadioHead',       genre: 'Alternative Rock', listeners: '4.2M', verified: true  },
-  { name: 'Coldplay',  genre: 'Alternative Pop',       listeners: '1.8M', verified: true  },
-  { name: 'Malcolm Todd',      genre: 'R&B',      listeners: '9.1M', verified: true  },
-  { name: 'Chase Atlantic',    genre: 'Electronic / Lo-Fi',listeners: '2.5M', verified: false },
-  { name: 'Mara Voss',        genre: 'Acoustic Soul',    listeners: '870K', verified: true  },
-  { name: 'Solstice',         genre: 'Hip Hop',          listeners: '6.3M', verified: true  },
-]
-
-const GENRES = ['All', 'R&B', 'Indie', 'Pop', 'Electronic', 'Hip Hop', 'Acoustic']
-
 export default function ArtistsPage() {
   const navigate = useNavigate()
 
+  const { songs, artists, message } = useCatalog()
+  const [genre, setGenre] = useState('All')
+  const genres = ['All', ...new Set(songs.map(s => s.genre).filter(Boolean))]
+  const byArtist = new Map()
+  for (const song of songs) {
+    if (!byArtist.has(song.artistId)) byArtist.set(song.artistId, [])
+    byArtist.get(song.artistId).push(song.genre)
+  }
+  const visible = artists.map(a => {
+    const tracks = byArtist.get(a.id) || []
+    return { name: a.username, genres: [...new Set(tracks.filter(Boolean))], tracks: tracks.length }
+  }).filter(a => genre === 'All' || a.genres.includes(genre))
   return (
     <>
       <div className="hero-bg" />
@@ -37,11 +40,11 @@ export default function ArtistsPage() {
         {/* ── GENRE FILTER ── */}
         <section className="ip-section">
           <div className="ip-filters">
-            {GENRES.map((g, i) => (
+            {genres.map((g, i) => (
               <button
                 key={i}
-                className={`ip-pill${i === 0 ? ' ip-pill--active' : ''}`}
-                onClick={() => navigate('/Register')}
+                className={`ip-pill${g === genre ? ' ip-pill--active' : ''}`}
+                onClick={() => setGenre(g)}
               >
                 {g}
               </button>
@@ -49,23 +52,24 @@ export default function ArtistsPage() {
           </div>
 
           <header className="ip-section__hd">
-            <h2 className="ip-section__title">Trending Artists</h2>
-            <span className="ip-section__meta">{ARTISTS.length} artists</span>
+            <h2 className="ip-section__title">Artists</h2>
+            <span className="ip-section__meta">{visible.length} {visible.length === 1 ? 'artist' : 'artists'}</span>
           </header>
 
+          {!visible.length && <p role="status">{message || "No artists yet."}</p>}
           <div className="ip-artist-grid">
-            {ARTISTS.map((artist, i) => (
+            {visible.map((artist, i) => (
               <div className="ip-artist-card" key={i} onClick={() => navigate('/Register')}>
                 <div className="ip-artist-card__avatar">
                   <span className="ip-artist-card__initials">
                     {artist.name.split(' ').map(w => w[0]).join('').slice(0, 2)}
                   </span>
-                  {artist.verified && <span className="ip-artist-card__badge">✓</span>}
+                  {<span className="ip-artist-card__badge">✓</span>}
                 </div>
                 <div className="ip-artist-card__info">
                   <h3 className="ip-artist-card__name">{artist.name}</h3>
-                  <p className="ip-artist-card__genre">{artist.genre}</p>
-                  <p className="ip-artist-card__listeners">{artist.listeners} monthly listeners</p>
+                  <p className="ip-artist-card__genre">{artist.genres.join(' · ')}</p>
+                  <p className="ip-artist-card__listeners">{artist.tracks} {artist.tracks === 1 ? 'track' : 'tracks'}</p>
                 </div>
                 <button className="ip-follow-btn" onClick={e => { e.stopPropagation(); navigate('/Register') }}>
                   Follow
@@ -79,7 +83,7 @@ export default function ArtistsPage() {
         <section className="ip-cta-block">
           <div className="ip-cta-block__inner">
             <h2 className="ip-cta-block__title">Are you an artist?</h2>
-            <p className="ip-cta-block__sub">Share your music with millions of listeners. Apply to join Synith AI as a creator.</p>
+            <p className="ip-cta-block__sub">Share your music with listeners. Apply to join Synith AI as a creator.</p>
             <button className="btn-primary" onClick={() => navigate('/Register')}>Apply as Artist</button>
           </div>
         </section>

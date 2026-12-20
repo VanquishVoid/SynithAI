@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useNotifications } from '../useNotifications'
+import { BASE } from '../config'
+import { useEffectEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../styles/Dashboard.css'
+import '../styles/StaffMobile.css'
 import '../styles/Player.css'
 
 const NAV = [
@@ -10,8 +13,7 @@ const NAV = [
   { icon: '💿', label: 'Albums', view: 'albums' },
   { icon: '◎', label: 'Profile', view: 'profile' },
 ]
-const BASE = 'http://localhost:5000'
-const API_URL = 'http://localhost:5000/api'
+const API_URL = `${BASE}/api`
 const GENRES = [
   // Pop
   'Pop', 'Dance Pop', 'Electropop', 'Indie Pop', 'Alternative Pop', 'Synth-Pop', 'K-Pop', 'J-Pop', 'OPM',
@@ -40,7 +42,7 @@ const GENRES = [
 /* ════════════════════════════════════════════════════════
    SEARCHABLE SELECT — Reusable combobox for genre picking
 ════════════════════════════════════════════════════════ */
-function SearchableSelect({ options, value, onChange, placeholder = 'Search genre...', label }) {
+function SearchableSelect({ options, value, onChange, placeholder = 'Search genre...' }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const containerRef = useRef(null)
@@ -135,10 +137,11 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Search genr
 export default function ArtistDashboard() {
   const navigate = useNavigate()
   const [view, setView] = useState('overview')
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [appDetails, setAppDetails] = useState(null)
   const [songs, setSongs] = useState([])
   const [albums, setAlbums] = useState([])
+  const [insights, setInsights] = useState(null)
   const [followerCount, setFollowerCount] = useState(0)
 
 
@@ -152,25 +155,25 @@ export default function ArtistDashboard() {
   const [unreadCount, setUnreadCount] = useState(0)
   const [showNotifCenter, setShowNotifCenter] = useState(false)
 
-  useEffect(() => {
+  const initialize = useEffectEvent(() => {
     const stored = localStorage.getItem('user')
     if (!stored) { navigate('/login'); return }
     const parsed = JSON.parse(stored)
     if (parsed.role !== 'artist') { navigate('/login'); return }
-    setUser(parsed)
-    syncUser(parsed)
+    syncUser()
     fetchSongs()
     fetchAlbums()
     fetchFollowers()
+    fetch(API_URL + '/artist/insights', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
+      .then(res => res.ok ? res.json() : null)
+      .then(setInsights)
+      .catch(error => console.warn('Insights unavailable', error.message))
     loadNotifications()
-    setLiked(JSON.parse(localStorage.getItem('synith_liked') || '[]'))
-  }, [navigate])
+    syncLikes()
+  })
+  useEffect(() => { initialize() }, [navigate])
 
-  useEffect(() => {
-    if (showNotifCenter) {
-      loadNotifications()
-    }
-  }, [showNotifCenter])
+  useNotifications(loadNotifications)
 
   async function loadNotifications() {
     try {
@@ -179,6 +182,7 @@ export default function ArtistDashboard() {
       })
       if (res.ok) {
         const data = await res.json()
+        if (data[0] && data[0].id !== notifications[0]?.id) fetchSongs()
         setNotifications(data)
         setUnreadCount(data.filter(n => !n.isRead).length)
       }
@@ -195,7 +199,7 @@ export default function ArtistDashboard() {
         setNotifications(prev => prev.map(n => n.id === id ? { ...n, isRead: true } : n))
         setUnreadCount(prev => Math.max(0, prev - 1))
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function dismissNotification(id) {
@@ -211,7 +215,7 @@ export default function ArtistDashboard() {
           setUnreadCount(prev => Math.max(0, prev - 1))
         }
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function clearAllNotifications() {
@@ -224,7 +228,7 @@ export default function ArtistDashboard() {
         setNotifications([])
         setUnreadCount(0)
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function markAllRead() {
@@ -237,10 +241,10 @@ export default function ArtistDashboard() {
         setNotifications(prev => prev.map(n => ({ ...n, isRead: true })))
         setUnreadCount(0)
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
-  async function syncUser(currentUser) {
+  async function syncUser() {
     try {
       const res = await fetch(`${API_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
@@ -298,32 +302,41 @@ export default function ArtistDashboard() {
         const data = await res.json()
         setFollowerCount(data.count)
       }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
 
-  function playSong(song, queue) {
+  async function playSong(song, queue) {
     if (currentSong?.id === song.id) {
       setIsPlaying(!isPlaying)
       return
     }
 
-    setCurrentSong(song)
-    setCurrentQueue(queue || songs)
-    setIsPlaying(true)
-    fetch(`${BASE}/api/songs/${song.id}/play`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-    }).catch(() => { })
+    try {
+      const res = await fetch(API_URL + '/songs/' + song.id + '/play', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+      })
+      const data = await res.json()
+      if (!res.ok) return window.alert(data.message || 'Playback unavailable')
+      setCurrentSong({ ...song, streamUrl: data.streamUrl })
+      setCurrentQueue(queue || songs)
+      setIsPlaying(true)
+    } catch { window.alert('Unable to start playback.') }
   }
 
-  function toggleLike(songId) {
-    setLiked(prev => {
-      const next = prev.includes(songId) ? prev.filter(i => i !== songId) : [...prev, songId]
-      localStorage.setItem('synith_liked', JSON.stringify(next))
-      return next
-    })
+  async function syncLikes(songId) {
+    try {
+      const res = await fetch(API_URL + '/library/likes' + (songId ? '/' + songId : ''), {
+        method: songId ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+      })
+      if (!res.ok) throw new Error('Unable to update library')
+      const data = await res.json()
+      if (!songId) setLiked(data)
+      else setLiked(prev => data.liked ? [...prev, songId] : prev.filter(id => id !== songId))
+    } catch (error) { console.warn('Library unavailable', error.message) }
   }
+  const toggleLike = syncLikes
 
   function handleProfileUpdate(updatedUser) {
     const merged = { ...user, ...updatedUser }
@@ -342,7 +355,7 @@ export default function ArtistDashboard() {
   const isIncomplete = !user.artistStatus || user.artistStatus === 'none'
 
   return (
-    <div className="dash-shell">
+    <div className="dash-shell staff-shell">
       <aside className="sidebar" style={{ paddingBottom: currentSong ? 88 : 0 }}>
         <div className="sidebar-logo">
           <div className="sidebar-logo-row">
@@ -380,7 +393,7 @@ export default function ArtistDashboard() {
             {isRejected && <span className="badge badge-rejected"><span className="badge-dot" />Not Approved</span>}
             {isIncomplete && <span className="badge badge-pending"><span className="badge-dot" />Profile Incomplete</span>}
             <div style={{ position: 'relative' }}>
-              <button className="topbar-btn" onClick={() => setShowNotifCenter(!showNotifCenter)} title="Notifications">
+              <button className="topbar-btn" onClick={() => { if (!showNotifCenter) loadNotifications(); setShowNotifCenter(!showNotifCenter) }} title="Notifications">
                 <span style={{ fontSize: 20 }}>🔔</span>
                 {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
               </button>
@@ -436,7 +449,7 @@ export default function ArtistDashboard() {
 
         <div className="dash-content">
           {view === 'overview' && (
-            <OverviewView
+            <OverviewView insights={insights}
               user={user} songs={songs} albums={albums} followerCount={followerCount}
               isApproved={isApproved} isPending={isPending}
               isRejected={isRejected} isIncomplete={isIncomplete}
@@ -505,7 +518,7 @@ function getNotificationIcon(title) {
 }
 
 /* ─── OVERVIEW ─── */
-function OverviewView({ user, songs, albums, followerCount, isApproved, isPending, isRejected, isIncomplete, appDetails, onUpload, onAlbums, onApply, onPlay, liked, onLike, currentSong, isPlaying }) {
+function OverviewView({ insights, user, songs, albums, followerCount, isApproved, isPending, isRejected, isIncomplete, appDetails, onUpload, onAlbums,  onPlay, liked, onLike, currentSong, isPlaying }) {
 
   const approved = songs.filter(s => s.status === 'approved').length
   const pending = songs.filter(s => s.status === 'pending').length
@@ -574,6 +587,7 @@ function OverviewView({ user, songs, albums, followerCount, isApproved, isPendin
               { label: 'Followers', value: followerCount, sub: 'verified fans' },
               { label: 'Under Review', value: pending, sub: 'awaiting admin' },
               { label: 'Albums', value: pubAlbums, sub: 'published' },
+              { label: 'Monthly listeners', value: insights?.active ?? '—', sub: 'unique listeners in 30 days' },
               { label: 'Total Plays', value: plays, sub: 'across all songs' },
             ].map(s => (
 
@@ -620,6 +634,7 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying }) {
         <div className="song-title">{song.title}</div>
         <div className="song-artist">{song.artist?.username || 'You'}</div>
         {song.genre && <div className="song-genre">{song.genre}</div>}
+        <button aria-label={liked ? 'Unlike song' : 'Like song'} onClick={event => { event.stopPropagation(); onLike(song.id) }}>{liked ? '♥' : '♡'}</button>
       </div>
     </div>
   )
@@ -644,6 +659,7 @@ function UploadView({ isApproved, isPending, onDone }) {
   const [step, setStep] = useState(1) // 1=drop, 2=details
 
   const [aiWriting, setAiWriting] = useState(false)
+  const [localDraft, setLocalDraft] = useState(false)
   const [aiWriteError, setAiWriteError] = useState('')
 
   async function handleAIWriteDescription() {
@@ -670,6 +686,7 @@ function UploadView({ isApproved, isPending, onDone }) {
 
       const data = await res.json()
       if (res.ok) {
+        setLocalDraft(data.source === 'local')
         setForm(p => ({ ...p, description: data.description || '' }))
       } else {
         setAiWriteError(data.message || 'AI error')
@@ -722,6 +739,7 @@ function UploadView({ isApproved, isPending, onDone }) {
     fd.append('title', form.title.trim())
     fd.append('genre', form.genre)
     fd.append('description', form.description)
+    fd.append('lyrics', form.lyrics || '')
     try {
       await new Promise((res, rej) => {
         const xhr = new XMLHttpRequest()
@@ -850,15 +868,22 @@ function UploadView({ isApproved, isPending, onDone }) {
                   disabled={aiWriting}
                 >
                   {aiWriting && <span className="btn-loading-spinner" />}
-                  ✦ AI Write
+                  ✦ Draft description
                 </button>
               </div>
               <textarea className="form-textarea" rows={3}
                 placeholder="Tell listeners what this song is about..."
                 value={form.description} onChange={e => setForm(p => ({ ...p, description: e.target.value }))} />
+              {localDraft && !aiWriteError && <small>Local draft from your track details. Edit before publishing.</small>}
               {aiWriteError && <div style={{ color: '#ff6b6b', fontSize: '11px', marginTop: 4 }}>{aiWriteError}</div>}
             </div>
 
+            <label className="form-group">
+              <span className="form-label">Lyrics (optional)</span>
+              <textarea className="form-textarea" rows={3} maxLength={30000}
+                placeholder="Paste lyrics or timed lines like [00:12.50]First line"
+                value={form.lyrics || ''} onChange={e => setForm(p => ({ ...p, lyrics: e.target.value }))} />
+            </label>
             {msg && (
               <div className={`upload-msg ${msg.type}`}>{msg.text}</div>
             )}
@@ -1068,7 +1093,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong, isPla
                       <button className="btn btn-ghost" style={{ padding: '5px 12px', fontSize: 12 }} onClick={() => startEdit(s)}>
                         ✎ Edit
                       </button>
-                      <button className="btn btn-reject" style={{ padding: '5px 12px', fontSize: 12 }} onClick={() => handleDelete(s)}>
+                      <button className="btn btn-reject" style={{ padding: '5px 12px', fontSize: 12 }} disabled={s.status !== 'approved'} title={s.status !== 'approved' ? 'Only published songs can enter deletion review' : 'Request deletion'} onClick={() => handleDelete(s)}>
                         🗑 Delete
                       </button>
                     </div>
@@ -1096,7 +1121,7 @@ function SongsView({ songs, onRefresh, onPlay, liked, onLike, currentSong, isPla
 /* ════════════════════════════════════════════════════════
    ALBUMS VIEW — Cinematic shelf + full-bleed manage
 ════════════════════════════════════════════════════════ */
-function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong, isPlaying, liked, onLike }) {
+function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong, isPlaying }) {
   const [mode, setMode] = useState('shelf')   // shelf | create | manage
   const [selectedAlbumId, setSelectedAlbumId] = useState(null)
   const coverRef = useRef()
@@ -1153,7 +1178,7 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
     try {
       const res = await fetch(`${BASE}/api/albums/${album.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
       if (res.ok) { setMode('shelf'); setSelectedAlbumId(null); onRefresh() }
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function addSongToAlbum(albumId, songId) {
@@ -1161,14 +1186,14 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
       const res = await fetch(`${BASE}/api/albums/${albumId}/songs`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('token')}` }, body: JSON.stringify({ songId }) })
       const data = await res.json()
       if (res.ok) onRefresh(); else alert(data.message)
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function removeSongFromAlbum(albumId, songId) {
     try {
       await fetch(`${BASE}/api/albums/${albumId}/songs/${songId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
       onRefresh()
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   /* ── MANAGE MODE — full bleed album hero ── */
@@ -1447,14 +1472,11 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
   const [pwSaving, setPwSaving] = useState(false)
   const [pwMsg, setPwMsg] = useState(null)
 
-  useEffect(() => {
-    setUsername(user.username || '')
-    setBio(user.bio || '')
-  }, [user.username, user.bio])
+  const [today] = useState(Date.now)
 
   const memberSince = user.createdAt ? new Date(user.createdAt) : null
   const memberMonths = memberSince
-    ? Math.max(1, Math.round((Date.now() - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
+    ? Math.max(1, Math.round((today - memberSince.getTime()) / (1000 * 60 * 60 * 24 * 30)))
     : 0
 
   async function uploadAvatar(file) {
@@ -1469,7 +1491,7 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
       })
       const data = await res.json()
       if (res.ok) onProfileUpdate(data.user)
-    } catch { }
+    } catch (error) { console.warn('Operation failed', error.message) }
     finally { setAvatarSaving(false) }
   }
 
@@ -1762,7 +1784,7 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
 }
 
 /* ─── PLAYER BAR ─── */
-function PlayerBar({ song, songs, playing, setPlaying, onChangeSong, onClose, liked, onLike }) {
+function PlayerBar({ song, songs, playing, setPlaying, onChangeSong, onClose }) {
   const audioRef = useRef(null)
   const [current, setCurrent] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -1777,7 +1799,7 @@ function PlayerBar({ song, songs, playing, setPlaying, onChangeSong, onClose, li
     } else {
       audioRef.current.pause()
     }
-  }, [song.id, playing, setPlaying])
+  }, [song, playing, setPlaying])
 
   useEffect(() => {
     if (audioRef.current) audioRef.current.volume = muted ? 0 : volume
@@ -1793,7 +1815,7 @@ function PlayerBar({ song, songs, playing, setPlaying, onChangeSong, onClose, li
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   return (
     <div className="player-bar">
-      <audio ref={audioRef} src={`${BASE}/api/songs/stream/${song.filePath}`}
+      <audio ref={audioRef} src={`${BASE}${song.streamUrl}`}
         onTimeUpdate={e => setCurrent(e.target.currentTime)}
         onLoadedMetadata={e => setDuration(e.target.duration)}
         onEnded={() => { if (idx < songs.length - 1) onChangeSong(songs[idx + 1]) }}

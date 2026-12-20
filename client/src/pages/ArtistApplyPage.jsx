@@ -1,3 +1,4 @@
+import { BASE } from '../config'
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../styles/ArtistApply.css'
@@ -29,34 +30,36 @@ export default function ArtistApplyPage() {
   const [serverMsg, setServerMsg] = useState('')
 
   useEffect(() => {
+    async function fetchPreviousApp() {
+      try {
+        const token = localStorage.getItem('token')
+        const res = await fetch(`${BASE}/api/artist/apply/status`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (res.ok) {
+          const data = await res.json()
+          if (data) {
+            // Pre-fill form with old data so it's easier to fix/reapply
+            setForm({
+              realName: data.realName || '',
+              artistName: data.artistName || '',
+              bio: data.bio || '',
+              genre: data.genre || '',
+              country: data.country || '',
+              facebookUrl: data.facebookUrl || '',
+              youtubeUrl: data.youtubeUrl || '',
+              soundcloudUrl: data.soundcloudUrl || '',
+              reason: data.reason || ''
+            })
+          }
+        }
+      } catch (err) { console.error("Fetch previous app error:", err) }
+    }
+
     fetchPreviousApp()
   }, [])
 
-  async function fetchPreviousApp() {
-    try {
-      const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:5000/api/artist/apply/status', {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      if (res.ok) {
-        const data = await res.json()
-        if (data) {
-          // Pre-fill form with old data so it's easier to fix/reapply
-          setForm({
-            realName: data.realName || '',
-            artistName: data.artistName || '',
-            bio: data.bio || '',
-            genre: data.genre || '',
-            country: data.country || '',
-            facebookUrl: data.facebookUrl || '',
-            youtubeUrl: data.youtubeUrl || '',
-            soundcloudUrl: data.soundcloudUrl || '',
-            reason: data.reason || ''
-          })
-        }
-      }
-    } catch (err) { console.error("Fetch previous app error:", err) }
-  }
+
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
@@ -89,7 +92,7 @@ export default function ArtistApplyPage() {
     setServerMsg('')
     try {
       const token = localStorage.getItem('token')
-      const res = await fetch('http://localhost:5000/api/artist/apply', {
+      const res = await fetch(`${BASE}/api/artist/apply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(form)

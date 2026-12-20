@@ -1,21 +1,18 @@
-import { useState, useEffect } from "react";
+import useServices from '../useServices'
+import { BASE } from '../config'
+import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "../styles/Auth.css";
 
 export default function Login() {
+  const services = useServices()
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! Check your email to verify your account." : "");
   const [loading, setLoading] = useState(false);
   const [requiresVerification, setRequiresVerification] = useState(false);
-
-  useEffect(() => {
-    if (searchParams.get("registered") === "true") {
-      setSuccess("Account created! Please sign in.");
-    }
-  }, [searchParams]);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -26,7 +23,7 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:5000/api/auth/login", {
+      const res = await fetch(`${BASE}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(formData),
@@ -121,13 +118,14 @@ export default function Login() {
           {error && (
             <div className="auth-error" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <span>{error}</span>
-              {requiresVerification && (
+              {requiresVerification && services && !services.mail && <p>Email delivery is temporarily unavailable.</p>}
+              {requiresVerification && services?.mail && (
                 <button 
                   type="button" 
                   onClick={async () => {
                     setLoading(true);
                     try {
-                      const res = await fetch("http://localhost:5000/api/auth/resend-verification", {
+                      const res = await fetch(`${BASE}/api/auth/resend-verification`, {
                         method: "POST",
                         headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({ email: formData.email }),
@@ -140,7 +138,7 @@ export default function Login() {
                       } else {
                         setError(data.message || "Failed to resend.");
                       }
-                    } catch (err) {
+                    } catch {
                       setError("Failed to connect.");
                     } finally {
                       setLoading(false);
