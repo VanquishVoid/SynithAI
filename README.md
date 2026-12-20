@@ -1,6 +1,8 @@
 # Synith AI
 
-React and Vite music client with an Express API, PostgreSQL, Stripe subscriptions, SMTP email, and Gemini recommendations.
+AI-powered music streaming and artist platform · [Open SynithAI](https://synithai.onrender.com)
+
+React and Vite music client with an Express API, PostgreSQL, Stripe subscriptions, Brevo or SMTP email, and Gemini recommendations.
 
 ## Run this checkout
 
@@ -8,13 +10,13 @@ From the repository root on Windows, run `npm.cmd run dev`. On other systems use
 
 ### Credentials to add later
 
-Follow the [step-by-step provider setup guide](docs/provider-setup.md) for Gmail SMTP, Gemini, Stripe sandbox webhooks and verification.
+Follow the [step-by-step provider setup guide](docs/provider-setup.md) for Brevo HTTPS, Gmail SMTP, Gemini, Stripe sandbox webhooks and verification.
 
 Keep the existing JWT secret and database URLs. Copy only missing variables from [server/.env.example](server/.env.example) into the ignored `server/.env` and restart both processes. The service endpoint shows configuration flags without returning credentials. A true flag means values were supplied. Delivery, credentials and provider account status still need an end-to-end check.
 
 | Feature | Server variables | Without credentials |
 | --- | --- | --- |
-| Verification and resets | SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM | Listeners and artists can register and sign in. Verification and password reset emails are unavailable. |
+| Verification and resets | BREVO_API_KEY and BREVO_FROM_EMAIL, or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM | Listeners and artists can register and sign in. Verification and password reset emails are unavailable. |
 | Paid plans | STRIPE_SECRET_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET | Billing controls are unavailable. Existing entitlements are preserved. |
 | Recommendations and descriptions | GEMINI_API_KEY | Eligible accounts get labeled catalog matches and local drafts. |
 | Optional Genius song link | GENIUS_ACCESS_TOKEN | Uploaded lyrics, lyrics.ovh and LRCLIB work without a Genius token. |
@@ -90,7 +92,7 @@ Follow the [Render and Neon deployment guide](docs/deployment.md) for the same-o
 Follow the [deployment checklist](docs/stripe-integration.md#deployment-checklist). Production needs explicit database credentials. Leave STRIPE_DEV_WEBHOOK_ID unset.
 
 - Back up PostgreSQL and uploads before upgrading. Run the migration command once per release with the server environment. SQL files run in order under a transaction and advisory lock. Existing duplicate Stripe customer IDs must be reconciled before the unique index can be added. Admins without a verification flag must request a verification email and verify before sign-in. Listener and artist verification is optional. Test old schemas on a staging copy first.
-- Use NODE_ENV=production, a trusted PostgreSQL certificate chain and DB_SSL=true. For a private CA use NODE_EXTRA_CA_CERTS. Configure a verified MAIL_FROM and SMTP credentials. Port 465 uses implicit TLS, other production ports require STARTTLS.
+- Use NODE_ENV=production, a trusted PostgreSQL certificate chain and DB_SSL=true. For a private CA use NODE_EXTRA_CA_CERTS. Use Brevo over HTTPS on Render Free. For SMTP, configure a verified MAIL_FROM and SMTP credentials. Port 465 uses implicit TLS, other production ports require STARTTLS.
 - With Neon storage, all new uploads use the private synith-media bucket. In disk mode set UPLOAD_DIR to a persistent absolute mount shared between API replicas and back it up. Never publish the songs directory. Audio uses two-hour playback tickets and supports range requests. The recovered catalog can fall back to the private Neon bucket for missing files.
 - Configure CLIENT_URL as the exact frontend origin without trailing slash. Set VITE_API_URL before the Vite build or leave it unset for same-origin production. Serve client/dist with SPA fallback and proxy /api and /uploads to the API. Keep proxy timeouts above 25 seconds for notification long polling. Local events refresh immediately and other workers refresh at timeout.
 - Use a PHP 199 monthly Stripe price. Configure the customer portal and register /api/stripe/webhook for checkout.session.completed, invoice.paid, invoice.payment_failed, customer.subscription.updated and customer.subscription.deleted. Verify purchase, renewal, payment failure, retry and cancellation in test mode before live rollout. Admin revenue is a gross monthly estimate, not a payout ledger.

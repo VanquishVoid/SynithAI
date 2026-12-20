@@ -15,6 +15,7 @@ Object.assign(process.env, {
   CLIENT_URL:'http://localhost:5173', STRIPE_SECRET_KEY:'sk_test_local',
   STRIPE_PRICE_ID:'price_local', STRIPE_WEBHOOK_SECRET:'whsec_test',
   GEMINI_API_KEY:'local', GENIUS_ACCESS_TOKEN:'local', SYNITH_STORAGE:'', UPLOAD_DIR:fs.mkdtempSync(path.join(require('node:os').tmpdir(),'synith-')),
+  BREVO_API_KEY:'', BREVO_FROM_EMAIL:'',
   SMTP_HOST:'127.0.0.1', SMTP_USER:'', SMTP_PASS:'', MAIL_FROM:'dev@example.org',
 })
 const inbox = []
@@ -106,9 +107,13 @@ test('registration allows immediate sign-in, optional verification and single-us
   await api('auth/reset-password',body)
   await api('auth/reset-password',body,null,400)
   await api('auth/login',{...credentials,password:body.newPassword})
+  const retry = {...credentials,email:'retry@example.org'}
+  await register(retry)
   offline = true
   try {
-    const known = await api('auth/forgot-password',{email:credentials.email})
+    const attempt = once(deliveries,retry.email)
+    const known = await api('auth/forgot-password',{email:retry.email})
+    await attempt
     const unknown = await api('auth/forgot-password',{email:'missing@example.org'})
     assert.deepEqual(known,unknown)
     const offlineUser = {...credentials,email:'offline@example.org'}
@@ -118,6 +123,9 @@ test('registration allows immediate sign-in, optional verification and single-us
     await api('auth/login',offlineUser)
     await api('auth/login',{...offlineUser,password:'incorrect'},null,401)
   } finally { offline = false }
+  const retried = once(deliveries,retry.email)
+  await api('auth/forgot-password',{email:retry.email})
+  assert.match((await retried)[0],/reset-password\//)
   const email = 'offline@example.org'
   await api('auth/resend-verification',{email})
   await api('auth/verify-email',{token:inbox.at(-1).split('verify-email/')[1].trim()})
@@ -126,6 +134,29 @@ test('registration allows immediate sign-in, optional verification and single-us
   assert.equal((await api('auth/me',undefined,login.token)).bio,'New bio')
   await api('auth/change-password',{currentPassword:credentials.password,newPassword:'second-password'},login.token,200,'PUT')
   await api('auth/login',{email,password:'second-password'})
+})
+
+test('resending verification is private, invalidates old links and accepts a link only once',async()=>{
+  const account = {...credentials,email:'resend-link@example.org'}
+  const first = once(deliveries,account.email)
+  await api('auth/register',account,null,201)
+  const token = (await first)[0].match(/verify-email\/([a-f0-9]+)/)[1]
+  const next = once(deliveries,account.email)
+  const response = await api('auth/resend-verification',{email:account.email})
+  const fresh = (await next)[0].match(/verify-email\/([a-f0-9]+)/)[1]
+  await api('auth/verify-email',{token},null,400)
+  await api('auth/verify-email',{token:fresh})
+  await api('auth/verify-email',{token:fresh},null,400)
+  for (const email of [account.email,'unknown@example.org']) {
+    assert.deepEqual(await api('auth/resend-verification',{email}),response)
+  }
+  await api('auth/forgot-password/',{email:account.email})
+  assert.match(inbox.at(-1), /reset-password\//)
+  const reset = inbox.at(-1).match(/reset-password\/([a-f0-9]+)/)[1]
+  await api('auth/forgot-password',{email:account.email})
+  assert.equal(inbox.at(-1).match(/reset-password\/([a-f0-9]+)/)[1],reset)
+  await api('auth/reset-password',{token:reset,newPassword:'changed-123'})
+  await api('auth/login',account,null,401)
 })
 
 test('artists can sign in without mail while administrators still require verification',async()=>{

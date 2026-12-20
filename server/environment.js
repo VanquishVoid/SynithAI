@@ -46,8 +46,12 @@ if (!['test','production'].includes(process.env.NODE_ENV)) {
 if (process.env.SYNITH_STORAGE === 'neon') module.exports.storage = process.env
 
 const { SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM, STRIPE_SECRET_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET, GEMINI_API_KEY } = process.env
+const { BREVO_API_KEY, BREVO_FROM_EMAIL } = process.env
+const brevo = Boolean(BREVO_API_KEY?.trim() && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(BREVO_FROM_EMAIL || ''))
+const smtp = Boolean(SMTP_HOST && MAIL_FROM && Boolean(SMTP_USER) === Boolean(SMTP_PASS))
+module.exports.mailProvider = brevo ? 'brevo' : smtp ? 'smtp' : null
 module.exports.services = {
-  mail: Boolean(SMTP_HOST && MAIL_FROM && Boolean(SMTP_USER) === Boolean(SMTP_PASS)),
+  mail: Boolean(module.exports.mailProvider),
   billing: Boolean(STRIPE_SECRET_KEY && STRIPE_PRICE_ID && STRIPE_WEBHOOK_SECRET),
   gemini: Boolean(GEMINI_API_KEY)
 }

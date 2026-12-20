@@ -12,16 +12,37 @@ export default function Login() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! You can sign in now." : "");
   const [loading, setLoading] = useState(false);
-  const [requiresVerification, setRequiresVerification] = useState(false);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setError("");
-    setRequiresVerification(false);
+    setSuccess("");
   };
+
+  async function resend(event) {
+    if (!event.currentTarget.form.elements.email.reportValidity()) return;
+    setError("");
+    setSuccess("");
+    setLoading(true);
+    try {
+      const res = await fetch(`${BASE}/api/auth/resend-verification`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: formData.email }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Please try again later.");
+      setSuccess(data.message);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSuccess("");
     setLoading(true);
     try {
       const res = await fetch(`${BASE}/api/auth/login`, {
@@ -31,9 +52,6 @@ export default function Login() {
       });
       const data = await res.json();
       if (!res.ok) {
-        if (data.requiresVerification) {
-          setRequiresVerification(true);
-        }
         throw new Error(data.message || "Login failed.");
       }
 
@@ -79,7 +97,7 @@ export default function Login() {
         <h1 className="auth-title">Welcome Back</h1>
         <p className="auth-subtitle">Sign in to continue listening</p>
 
-        {success && <div className="auth-success">{success}</div>}
+        {success && <div role="status" className="auth-success">{success}</div>}
 
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="field-group">
@@ -113,54 +131,15 @@ export default function Login() {
           </div>
 
           <div className="forgot-row">
+            {services?.mail && (
+              <button type="button" className="forgot-link" onClick={resend} disabled={loading}>
+                Resend verification email
+              </button>
+            )}
             <Link to="/forgot-password" className="forgot-link">Forgot password?</Link>
           </div>
 
-          {error && (
-            <div className="auth-error" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <span>{error}</span>
-              {requiresVerification && services && !services.mail && <p>Email delivery is temporarily unavailable.</p>}
-              {requiresVerification && services?.mail && (
-                <button 
-                  type="button" 
-                  onClick={async () => {
-                    setLoading(true);
-                    try {
-                      const res = await fetch(`${BASE}/api/auth/resend-verification`, {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ email: formData.email }),
-                      });
-                      const data = await res.json();
-                      if (res.ok) {
-                        setSuccess(data.message);
-                        setError("");
-                        setRequiresVerification(false);
-                      } else {
-                        setError(data.message || "Failed to resend.");
-                      }
-                    } catch {
-                      setError("Failed to connect.");
-                    } finally {
-                      setLoading(false);
-                    }
-                  }}
-                  style={{
-                    background: 'transparent',
-                    border: '1px solid rgba(229,57,53,0.5)',
-                    color: '#ff7b7b',
-                    padding: '6px 12px',
-                    borderRadius: '6px',
-                    cursor: 'pointer',
-                    fontSize: '0.8rem',
-                    marginTop: '4px'
-                  }}
-                >
-                  Resend Verification Email
-                </button>
-              )}
-            </div>
-          )}
+          {error && <div role="alert" className="auth-error">{error}</div>}
 
           <button type="submit" className="auth-btn" disabled={loading}>
             {loading ? <span className="btn-spinner" /> : "Sign In"}

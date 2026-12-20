@@ -6,7 +6,7 @@ const {join} = require('node:path')
 
 // Use the real compiled client. No provider or database requests are needed.
 for (const key of Object.keys(process.env)) {
-  if (/^(STRIPE_|SMTP_|GEMINI_|GENIUS_|SYNITH_|DATABASE_URL|MAIL_FROM)/.test(key)) delete process.env[key]
+  if (/^(STRIPE_|BREVO_|SMTP_|GEMINI_|GENIUS_|SYNITH_|DATABASE_URL|MAIL_FROM)/.test(key)) delete process.env[key]
 }
 Object.assign(process.env, {
   NODE_ENV:'production', SERVE_CLIENT:'true', CLIENT_URL:'https://test.example.org',

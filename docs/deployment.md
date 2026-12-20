@@ -2,13 +2,13 @@
 
 Use one [Render Node web service](https://render.com/docs/deploy-node-express-app) for the React build and the Express API. Keep the existing Neon database and private media bucket. Local development still uses `npm.cmd run dev` and the Vite proxy.
 
-**Use a preview first.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes, discards local writes and blocks outbound SMTP ports 25, 465 and 587. Its cold starts can delay Stripe events. Leave mail disabled for a free preview. Listeners and artists can register and log in, but email verification and password recovery need SMTP. For reliable hosting with the existing Gmail setup, use an always-on web service that allows SMTP. Monitor both Render bandwidth and Neon Free compute, storage and transfer. Open dashboard tabs can keep Neon awake.
+**Use a preview first.** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes, discards local writes and blocks outbound SMTP ports 25, 465 and 587. Its cold starts can delay Stripe events. Use [Brevo HTTPS](provider-setup.md#render-free-with-brevo-over-https) for verification and recovery. Monitor both Render bandwidth and Neon Free compute, storage and transfer. Open dashboard tabs can keep Neon awake.
 
 ### Existing Free preview
 
-[SynithAI](https://synithai.onrender.com) runs on the `feat/neon-migration-platform-stabilization` branch in Singapore. Automatic deploys are off. After CI passes, deploy the tested commit manually. This preview shares the development Neon database and media with local development. It uses its own JWT secret and Stripe sandbox webhook. SMTP is disabled.
+[SynithAI](https://synithai.onrender.com) runs on the `feat/neon-migration-platform-stabilization` branch in Singapore. Automatic deploys are off. After CI passes, deploy the tested commit manually. This preview shares the development Neon database and media with local development. It uses its own JWT secret and Stripe sandbox webhook. SMTP is disabled. Add the two Brevo variables separately to enable hosted email.
 
-For this service, non-secret settings use Render environment variables. The credentials listed below are loaded from the Render secret file `synith.env`. Edit that file in the Environment tab when rotating credentials. The start command sets the public origin from Render and loads the file at runtime.
+For this service, non-secret settings use Render environment variables. Database, media, AI, signing and billing credentials are loaded from the Render secret file `synith.env`. Edit that file in the Environment tab when rotating credentials. The start command sets the public origin from Render and loads the file at runtime.
 
 ```sh
 CLIENT_URL="$RENDER_EXTERNAL_URL" node --env-file=/etc/secrets/synith.env server/server.js
@@ -47,7 +47,7 @@ Set these in Render's Environment tab before starting the service. Production sk
 - **Neon** — In the project's Connect dialog choose the target branch, database and role. Set `DATABASE_URL` to the pooled PostgreSQL connection and `DATABASE_URL_UNPOOLED` to the direct connection for migrations. Use `sslmode=verify-full`. Keep both on the same branch. The migration command uses the direct URL if supplied.
 - **Media** — Use the same branch's private `synith-media` bucket. Set `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` from its S3 settings. The temporary upload path above is only a lookup path. With Neon storage enabled, new uploads go to the private bucket. Do not use ephemeral disk alone.
 - **Auth** — Set `JWT_SECRET` to the generated host secret. Verification is optional for listeners and artists. Admin login requires verification.
-- **Mail** — For a host allowing SMTP, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` together. Use an authorized sender, port 587 with STARTTLS or 465 with implicit TLS. Leave all mail fields unset when disabled.
+- **Mail** — On Render Free, set `BREVO_API_KEY` and `BREVO_FROM_EMAIL` in Environment. Follow the [mail setup guide](provider-setup.md#render-free-with-brevo-over-https). For a host allowing SMTP, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` together. Use an authorized sender, port 587 with STARTTLS or 465 with implicit TLS. Leave all mail fields unset when disabled.
 - **AI and lyrics** — Set `GEMINI_API_KEY` for live AI and optionally `GENIUS_ACCESS_TOKEN` for matched external links. LRCLIB requires no key. The [provider guide](provider-setup.md) covers credential setup.
 - **Billing** — Leave all Stripe values unset initially. Never set `STRIPE_DEV_WEBHOOK_ID` on the host. The development tunnel is local only.
 
