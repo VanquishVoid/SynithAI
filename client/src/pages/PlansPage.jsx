@@ -1,4 +1,4 @@
-import useServices from '../useServices'
+import BillingButton from './BillingButton'
 import { useNavigate } from 'react-router-dom'
 import Navbar from './Navbar'
 import '../styles/LandingPage.css'
@@ -30,7 +30,6 @@ const FAQS = [
 ]
 
 export default function PlansPage() {
-  const services = useServices()
   const navigate = useNavigate()
 
   return (
@@ -70,13 +69,15 @@ export default function PlansPage() {
                     </li>
                   ))}
                 </ul>
-                <button
-                  className={plan.primary ? 'btn-primary ip-plan-card__cta' : 'btn-secondary ip-plan-card__cta'}
-                  disabled={!services?.mail || (plan.primary && !services?.billing)}
-                  onClick={() => navigate('/register')}
-                >
-                  {!services ? 'Checking availability…' : plan.primary && !services.billing ? 'Billing unavailable' : !services.mail ? 'Registration unavailable' : plan.cta}
-                </button>
+                {plan.primary ? (
+                  <BillingButton className="btn-primary ip-plan-card__cta" onClick={() => navigate('/register')}>
+                    {plan.cta}
+                  </BillingButton>
+                ) : (
+                  <button className="btn-secondary ip-plan-card__cta" onClick={() => navigate('/register')}>
+                    {plan.cta}
+                  </button>
+                )}
               </div>
             ))}
           </div>

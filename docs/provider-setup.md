@@ -51,20 +51,14 @@ Check project quota and pricing before testing. The app sends catalog and prefer
 3. In [API keys](https://dashboard.stripe.com/apikeys), reveal the sandbox secret beginning with `sk_test_`. The app uses hosted Checkout and does not need a publishable key in the client.
 4. In [Product catalog](https://dashboard.stripe.com/products), add **SynithAI Elite**. Set a flat recurring price of **PHP 199 per month**. Save it and copy the price ID beginning with `price_`. The product ID beginning with `prod_` will not work. See [Stripe pricing setup](https://docs.stripe.com/products-prices/manage-prices).
 5. Save a [customer portal configuration](https://dashboard.stripe.com/settings/billing/portal) for the sandbox. Enable the subscription management and cancellation options you intend to offer.
-6. Install the current [official Stripe CLI](https://docs.stripe.com/cli/install) and open a new PowerShell window. Use version 1.51.0 or later for this command. If login is disabled, check [CLI access](https://docs.stripe.com/cli/login) in your Stripe settings.
-
-```powershell
-stripe --version
-stripe login
-stripe listen --all-snapshot --forward-to http://127.0.0.1:5000/api/stripe/webhook
-```
-
-7. Keep the listener running. Copy its `whsec_` signing secret. Set the following values in `server/.env`.
+6. This checkout uses [automatic sandbox webhook forwarding](stripe-integration.md#automatic-local-sandbox-webhooks). Use the existing dedicated sandbox endpoint. Its metadata must include `purpose=synithai-sandbox-local`. Keep the destination ID and signing secret together in the ignored server file.
+7. Start from the repository root with `npm.cmd run dev`. OpenSSH must be available. Wait for the connected message before testing. If you prefer the [Stripe CLI](https://docs.stripe.com/cli/listen), remove STRIPE_DEV_WEBHOOK_ID and use the CLI listener’s secret instead.
 
 ```dotenv
 STRIPE_SECRET_KEY="sk_test_REPLACE_ME"
 STRIPE_PRICE_ID="price_REPLACE_ME"
 STRIPE_WEBHOOK_SECRET="whsec_REPLACE_ME"
+STRIPE_DEV_WEBHOOK_ID="we_REPLACE_ME"
 ```
 
 For deployment, register your public HTTPS API URL ending in `/api/stripe/webhook` in [Workbench](https://dashboard.stripe.com/webhooks). Select snapshot events for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated` and `customer.subscription.deleted`. Use that destination’s own signing secret. Each environment needs matching keys, prices and portal settings. See [Stripe webhook instructions](https://docs.stripe.com/webhooks).
@@ -83,6 +77,6 @@ Invoke-RestMethod http://localhost:5000/api/services
 
 The flags indicate configuration presence only. Test each feature independently.
 
-- **Mail** — Register a disposable listener with an address you control, open the verification link, sign in, then test password reset. The localhost links must open on the computer running the app.
+- **Mail** — Register a disposable listener with an address you control. Sign in immediately, open the optional verification link while signed in, then sign out and test password reset. The localhost links must open on the computer running the app.
 - **Billing** — Open the listener’s Subscription tab. Use [Stripe’s test card](https://docs.stripe.com/testing) `4242 4242 4242 4242`, a future expiry and any three-digit CVC in sandbox Checkout. Confirm the redirect, successful webhook responses, Elite access after reload and customer portal access. Never use real payment details for this test.
 - **Gemini** — With an Elite listener, generate For You or Mood. An artist can also draft a description. In browser Developer Tools, look at the API response body for `source` equal to `gemini`. A value of `local` means the fallback ran. Avoid sharing request headers, cookies or tokens.

@@ -2,7 +2,7 @@ const path = require('node:path')
 const dotenv = require('dotenv')
 
 // Prefer explicit deployment or test settings. Never combine two projects' URLs.
-const { parsed: local = {} } = dotenv.config({
+const { parsed: local = {} } = process.env.NODE_ENV === 'production' ? {} : dotenv.config({
   path: path.join(__dirname, '.env'), processEnv: {}
 })
 if (process.env.DATABASE_URL || process.env.DATABASE_URL_UNPOOLED) {
@@ -14,10 +14,23 @@ if (process.env.DATABASE_URL_UNPOOLED && !process.env.DATABASE_URL) {
   throw new Error('DATABASE_URL is required alongside DATABASE_URL_UNPOOLED')
 }
 
-if (!process.env.DATABASE_URL && process.env.NODE_ENV !== 'test') {
+if (!['test','production'].includes(process.env.NODE_ENV)) {
   const file = path.resolve(__dirname, '..', '.env.local')
   const { parsed } = dotenv.config({ path: file, processEnv: {} })
-  if (parsed?.NEON_BRANCH_ID && parsed.DATABASE_URL) {
+  if (process.env.STRIPE_DEV_WEBHOOK_ID) {
+    const targets = [process.env.DATABASE_URL,process.env.DATABASE_URL_UNPOOLED].filter(Boolean)
+    if (!targets.length) targets.push(parsed?.DATABASE_URL)
+    const devHosts = [parsed?.DATABASE_URL,parsed?.DATABASE_URL_UNPOOLED].filter(Boolean)
+      .map(value=>new URL(value).hostname)
+    for (const connection of targets) {
+      const host = connection && new URL(connection).hostname
+      if (['localhost','127.0.0.1','[::1]'].includes(host)) continue
+      if (parsed?.NEON_BRANCH !== 'development' || !devHosts.includes(host)) {
+        throw new Error('Select the Neon development branch before starting sandbox billing.')
+      }
+    }
+  }
+  if (!process.env.DATABASE_URL && parsed?.NEON_BRANCH_ID && parsed.DATABASE_URL) {
     for (const key of ['DATABASE_URL', 'DATABASE_URL_UNPOOLED']) {
       if (!parsed[key]) continue
       const url = new URL(parsed[key])

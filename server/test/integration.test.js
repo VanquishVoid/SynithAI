@@ -1,7 +1,7 @@
 const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 const { SMTPServer } = require('smtp-server')
-const { once } = require('node:events')
+const { once, EventEmitter } = require('node:events')
 const fs = require('node:fs')
 const path = require('node:path')
 assert.ok(process.env.TEST_DATABASE_URL, 'Set TEST_DATABASE_URL to a local disposable PostgreSQL database. See README.md.')
@@ -18,13 +18,18 @@ Object.assign(process.env, {
   SMTP_HOST:'127.0.0.1', SMTP_USER:'', SMTP_PASS:'', MAIL_FROM:'dev@example.org',
 })
 const inbox = []
+const deliveries = new EventEmitter()
+let holdDelivery
 let offline = false
 const smtp = new SMTPServer({
   disableReverseLookup:true, closeTimeout:100, disabledCommands:['AUTH','STARTTLS'],
   onData(stream, session, done) {
     let text = ''
     stream.on('data', chunk => text += chunk)
-    stream.on('end', () => {
+    stream.on('end', async () => {
+      const recipient = session.envelope.rcptTo[0].address
+      deliveries.emit(recipient, text.replace(/=\r?\n/g,''))
+      if (holdDelivery) await holdDelivery.promise
       if (offline) return done(new Error('Unavailable'))
       inbox.push(text.replace(/=\r?\n/g,''))
       done()
@@ -64,15 +69,36 @@ async function api(route, body, token, status=200, method=body?'POST':'GET') {
   return data
 }
 const credentials = {username:'listener',email:'listener@example.org',password:'sample-password'}
+test('immediate login succeeds while the mail server is still waiting', {timeout:5000}, async()=>{
+  const account = {...credentials,email:'slow@example.invalid',username:'slow mail'}
+  holdDelivery = Promise.withResolvers()
+  try {
+    const started = once(deliveries, account.email)
+    const registration = api('auth/register',account,null,201)
+    await started
+    await registration
+    const login = await api('auth/login',account)
+    assert.ok(login.token)
+  } finally {
+    holdDelivery.resolve()
+    holdDelivery = null
+  }
+})
 async function register(user) {
+  const delivery = once(deliveries,user.email)
   await api('auth/register',user,null,201)
-  await api('auth/login',user,null,403)
-  const token = inbox.at(-1).match(/verify-email\/([a-f0-9]+)/)[1]
+  const session = await api('auth/login',user)
+  assert.ok(session.token)
+  assert.equal(session.user.isVerified,false)
+  const [message] = await delivery
+  const token = message.match(/verify-email\/([a-f0-9]+)/)[1]
   await api('auth/verify-email',{token})
   await api('auth/verify-email',{token},null,400)
-  return api('auth/login', user)
+  const verified = await api('auth/login',user)
+  assert.equal(verified.user.isVerified,true)
+  return verified
 }
-test('registration requires a delivered verification link and password reset is single use',async()=>{
+test('registration allows immediate sign-in, optional verification and single-use password reset',async()=>{
   await register(credentials)
   await api('auth/forgot-password',{email:credentials.email})
   const token = inbox.at(-1).match(/reset-password\/([a-f0-9]+)/)[1]
@@ -85,7 +111,12 @@ test('registration requires a delivered verification link and password reset is 
     const known = await api('auth/forgot-password',{email:credentials.email})
     const unknown = await api('auth/forgot-password',{email:'missing@example.org'})
     assert.deepEqual(known,unknown)
-    await api('auth/register',{...credentials,email:'offline@example.org'},null,503)
+    const offlineUser = {...credentials,email:'offline@example.org'}
+    const failedDelivery = once(deliveries,offlineUser.email)
+    await api('auth/register',offlineUser,null,201)
+    await failedDelivery
+    await api('auth/login',offlineUser)
+    await api('auth/login',{...offlineUser,password:'incorrect'},null,401)
   } finally { offline = false }
   const email = 'offline@example.org'
   await api('auth/resend-verification',{email})
@@ -97,6 +128,22 @@ test('registration requires a delivered verification link and password reset is 
   await api('auth/login',{email,password:'second-password'})
 })
 
+test('artists can sign in without mail while administrators still require verification',async()=>{
+  const services = require('../environment').services
+  const artist = {...credentials,email:'artist-signin@example.invalid',username:'signup artist',role:'artist'}
+  services.mail = false
+  try {
+    await api('auth/register',artist,null,201)
+    const {user} = await api('auth/login',artist)
+    assert.equal(user.role,'artist')
+    assert.equal(user.isVerified,false)
+    await api('auth/resend-verification',{email:artist.email},null,503)
+    await db.User.update({role:'admin'},{where:{id:user.id}})
+    const denied = await api('auth/login',artist,null,403)
+    assert.equal(denied.requiresVerification,true)
+  } finally { services.mail = true }
+})
+
 const nock = require('nock').default
 nock.disableNetConnect()
 nock.enableNetConnect('127.0.0.1')
@@ -104,13 +151,36 @@ const stripe = require('stripe')('sk_test_local')
 const subscription = {id:'sub_1',customer:'cus_1',status:'active',items:{data:[{
   price:{id:'price_local'},current_period_end:2000000000
 }]}}
-async function webhook(type, object, status=200) {
-  const payload = JSON.stringify({type,data:{object}})
+async function webhook(type, object, status=200, livemode=false) {
+  const payload = JSON.stringify({type,livemode,data:{object}})
   const signature = stripe.webhooks.generateTestHeaderString({payload,secret:'whsec_test'})
   const res = await fetch(base+'stripe/webhook',{method:'POST',body:payload,
     headers:{'Content-Type':'application/json','Stripe-Signature':signature}})
   assert.equal(res.status,status)
 }
+test('sandbox webhooks reject signed live events and never echo signature details',async()=>{
+  await webhook('customer.subscription.updated',subscription,400,true)
+  const res = await fetch(base+'stripe/webhook',{method:'POST',body:'{}',headers:{'Content-Type':'application/json'}})
+  assert.equal(res.status,400)
+  assert.equal(await res.text(),'Invalid webhook signature')
+})
+
+test('immediate sign-in does not pass an unverified address to Stripe',async()=>{
+  const account = {...credentials,email:'pending@example.invalid',username:'pending'}
+  await api('auth/register',account,null,201)
+  const {token} = await api('auth/login',account)
+  const billing = nock('https://api.stripe.com')
+  let customer
+  billing.post('/v1/customers',body=>{
+    customer = body
+    return true
+  }).reply(200,{id:'cus_pending'})
+  billing.post('/v1/checkout/sessions').reply(200,{url:'https://checkout.example.org'})
+  await api('stripe/create-checkout-session',{},token)
+  assert.equal(customer.name,account.username)
+  assert.equal(customer.email,undefined)
+})
+
 test('billing checks account ownership, reconciles paid and canceled plans and retries failures',async()=>{
   const {token,user} = await register({...credentials,email:'billing@example.org',username:'billing'})
   const billing = nock('https://api.stripe.com')
@@ -243,10 +313,9 @@ test('moderation publishes an uploaded track, public catalog, library, playlist 
   nock('https://api.genius.com').get('/search').query({q:'Studio Demo'}).reply(200,{
     response:{hits:[{result:{url:'https://genius.com/studio-demo',title:'Demo',primary_artist:{name:'Studio'}}}]}
   })
-  nock('https://genius.com').get('/studio-demo').reply(200,'<div data-lyrics-container="true">Test verse</div>')
   const fromFallback = await api(external,undefined,artist.token)
-  assert.equal(fromFallback.source,'genius')
-  assert.equal(fromFallback.lyrics,'Test verse')
+  assert.equal(fromFallback.lyrics,null)
+  assert.equal(fromFallback.geniusUrl,'https://genius.com/studio-demo')
   await api('ai/mood-queue',{},artist.token,400)
   await api('ai/write-description',{title:'Demo'},artist.token,400)
   for (const endpoint of ['for-you','mood-queue','write-description']) {
@@ -331,6 +400,18 @@ test('catalog recovery is repeatable and preserves each uploaded file and album 
   assert.equal(local.headers.get('content-type'),'audio/mp4')
   assert.equal(local.status,206)
   await local.arrayBuffer()
+  const partialTrack = rows.find(row=>row.title==='BEAUTY IN DEATH')
+  const partialFile = path.join(require('../catalog/import').directory,'songs',partialTrack.filePath)
+  fs.copyFileSync(partialFile,path.join(process.env.UPLOAD_DIR,'songs',partialTrack.filePath))
+  const excerpt = new URL(require('../media').streamUrl(partialTrack.filePath),base)
+  const info = await fetch(excerpt,{headers:{Range:'bytes=60360-60375'}})
+  assert.equal(info.status,206)
+  const header = Buffer.from(await info.arrayBuffer())
+  assert.equal(header.readUInt32BE(8),3959)
+  assert.equal(header.readUInt32BE(12),4137795)
+  assert.equal(info.headers.get('content-range'),'bytes 60360-60375/4198119')
+  assert.equal((await fetch(excerpt,{headers:{Range:'bytes=4198119-'}})).status,416)
+  assert.equal(fs.statSync(partialFile).size,4198290)
   const track = bends.tracks[0].song
   const {streamUrl} = await api('songs/'+track.id+'/play',{},token)
   const audio = new URL(streamUrl,base)
@@ -354,6 +435,109 @@ test('catalog recovery is repeatable and preserves each uploaded file and album 
   }
 })
 
+test('Elite lyrics use the approved track even when the player omits artist metadata',async()=>{
+  const {token,user} = await register({...credentials,email:'elite-lyrics@example.org',username:'Lyrics'})
+  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  const song = await db.Song.create({title:'Roommates (Music Video)',artistId:user.id,status:'approved',filePath:'lyrics-test.mp3',duration:210})
+  const route = 'songs/lyrics?songId='+song.id
+  const lookup = () => nock('https://lrclib.net').get('/api/search').query({artist_name:'Lyrics',track_name:'Roommates'})
+  lookup().reply(200,[
+    {artistName:'Lyrics',trackName:'Roommates',duration:210,plainLyrics:'Plain version'},
+    {artistName:'Another',trackName:'Roommates',duration:210,syncedLyrics:'[00:01.00]Wrong artist'},
+    {artistName:'Lyrics',trackName:'Roommates',duration:120,syncedLyrics:'[00:01.00]Wrong version'},
+    {artistName:'Lyrics',trackName:'Roommates',duration:210,syncedLyrics:'Missing time tags'},
+    {artistName:'Lyrics',trackName:'Roommates',duration:211,syncedLyrics:'[00:03.50]Matching line',plainLyrics:'Matching line'}
+  ])
+  const timed = await api(route,undefined,token)
+  assert.equal(timed.source,'lrclib')
+  assert.equal(timed.lyrics,'[00:03.50]Matching line')
+  lookup().reply(503)
+  nock('https://api.lyrics.ovh').get('/v1/Lyrics/Roommates').reply(200,{lyrics:'A line'})
+  assert.equal((await api(route,undefined,token)).lyrics,'A line')
+  await api('songs/lyrics?songId=0',undefined,token,400)
+  await api('songs/lyrics?songId=999999',undefined,token,404)
+  await api('songs/lyrics?artist=A&artist=B&title=X',undefined,token,400)
+  await db.User.update({subscriptionStatus:'free'},{where:{id:user.id}})
+  await api(route,undefined,token,403)
+  await song.destroy()
+})
+
+test('Elite timing corrections are scoped to the imported recording',async t=>{
+  const {token,user} = await register({...credentials,email:'timed-edits@example.org',username:'Radiohead'})
+  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  const song = await db.Song.create({title:'Just',artistId:user.id,status:'approved',filePath:'1778468862120-344933.mp3',duration:245})
+  t.after(async()=>{nock.cleanAll(); await song.destroy()})
+  const route = 'songs/lyrics?songId='+song.id
+  nock('https://lrclib.net').get('/api/get/8279830').reply(200,{
+    id:8279830,artistName:'Radiohead',trackName:'Just',duration:235,syncedLyrics:'[00:18.46]Start\n[00:55.00]Next'
+  })
+  const timed = await api(route,undefined,token)
+  assert.equal(timed.lyrics,'[00:31.46]Start\n[01:08.00]Next')
+  await song.update({filePath:'different-version.mp3'})
+  nock('https://lrclib.net').get('/api/search').query(true).reply(200,[
+    {artistName:'Radiohead',trackName:'Just',duration:235,syncedLyrics:'[00:18.46]Other version'}
+  ])
+  nock('https://api.lyrics.ovh').get('/v1/Radiohead/Just').reply(200,{lyrics:'Plain'})
+  assert.equal((await api(route,undefined,token)).lyrics,'Plain')
+  await db.User.update({username:'Malcolm Todd'},{where:{id:user.id}})
+  await song.update({filePath:'1777997221872-601871.mp3',title:'Roommates (Music Video)'})
+  nock('https://lrclib.net').get('/api/get/8033066').reply(200,{
+    id:8033066,artistName:'Malcolm Todd',trackName:'Roommates',duration:215,
+    syncedLyrics:'[01:59.09]Last matched verse\n[02:39.93]Different ending'
+  })
+  const edited = await api(route,undefined,token)
+  assert.equal(edited.lyrics,'[02:31.39]Last matched verse\n[02:35.30]')
+  await db.User.update({username:'Chase Atlantic'},{where:{id:user.id}})
+  await song.update({filePath:'1778432522644-259258.mp3',title:'BEAUTY IN DEATH',duration:264})
+  nock('https://lrclib.net').get('/api/search').query(true).reply(503)
+  nock('https://api.lyrics.ovh').get('/v1/Chase%20Atlantic/BEAUTY%20IN%20DEATH').reply(200,{lyrics:'Fallback'})
+  const excerpt = await api(route,undefined,token)
+  assert.equal(excerpt.partial,true)
+  assert.equal(excerpt.source,'lyrics.ovh')
+  // A catalog hit uses its verified record. A repeat request need not search again.
+  await db.User.update({username:'Ariana Grande'},{where:{id:user.id}})
+  const track = require('../catalog/releases.json').flatMap(r=>r.tracks).find(s=>s.title==='Break Free')
+  await song.update({filePath:track.filePath,title:track.title,duration:215})
+  nock('https://lrclib.net').get('/api/get/30468335').reply(200,{
+    id:30468335,artistName:'Ariana Grande',trackName:'Break Free',duration:215,syncedLyrics:'[00:06.53]Opening'
+  })
+  for (let i=0;i<2;i++) assert.equal((await api(route,undefined,token)).lyrics,'[00:06.53]Opening')
+  await song.update({lyrics:'[00:07.00]Artist correction'})
+  assert.equal((await api(route,undefined,token)).source,'artist')
+  await db.User.update({subscriptionStatus:'free'},{where:{id:user.id}})
+  await api(route,undefined,token,403)
+})
+
+test('Elite receives a matched Genius link only when both lyrics providers miss',async t=>{
+  const {token,user} = await register({...credentials,email:'genius@example.org',username:'Studio'})
+  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  const song = await db.Song.create({title:'Demo',artistId:user.id,status:'approved',filePath:'genius-test.mp3',duration:180})
+  t.after(async()=>{nock.cleanAll(); await song.destroy()})
+  const route = 'songs/lyrics?songId='+song.id
+  const hit = (artist,title,url) => ({result:{primary_artist:{name:artist},title,url}})
+  const valid = 'https://genius.com/Studio-demo-lyrics'
+  const unrelated = [hit('Studio','Another',valid),hit('Someone','Demo',valid)]
+  async function fallback(hits) {
+    nock('https://api.lyrics.ovh').get('/v1/Studio/Demo').reply(503)
+    nock('https://lrclib.net').get('/api/search').query({artist_name:'Studio',track_name:'Demo'}).reply(200,[])
+    const search = nock('https://api.genius.com').matchHeader('authorization','Bearer local')
+      .get('/search').query({q:'Studio Demo'})
+    if (hits) search.reply(200,{response:{hits}})
+    else search.reply(401,{meta:{status:401}})
+    const data = await api(route,undefined,token)
+    assert.equal(data.lyrics,null)
+    assert.ok(nock.isDone())
+    return data.geniusUrl
+  }
+
+  assert.equal(await fallback([...unrelated,hit('studio','DEMO',valid)]),valid)
+  assert.equal(await fallback(unrelated),null)
+  assert.equal(await fallback([hit('Studio','Demo','https://genius.com.example.org/fake')]),null)
+  assert.equal(await fallback(null),null)
+  await song.update({status:'pending',lyrics:'Unreleased'})
+  await api(route,undefined,token,404)
+})
+
 test('admin bootstrap creates a verified login and never replaces an account', async () => {
   const createAdmin = require('../catalog/administrator')
   const login = {email:'bootstrap@example.org', password:require('node:crypto').randomBytes(24).toString('base64')}
@@ -366,6 +550,16 @@ test('admin bootstrap creates a verified login and never replaces an account', a
   await api('auth/login',login)
   assert.equal((await db.User.findOne({where:{email:credentials.email}})).role,'user')
 })
+test('production does not silently load local Neon database or storage credentials',()=>{
+  const {spawnSync} = require('node:child_process')
+  const check = spawnSync(process.execPath,['-e',`const e=require('./environment')
+    if(process.env.DATABASE_URL || e.storage) process.exit(1)`],{
+    cwd:path.resolve(__dirname,'..'),encoding:'utf8',
+    env:{...process.env,NODE_ENV:'production',DATABASE_URL:'',DATABASE_URL_UNPOOLED:''}
+  })
+  assert.equal(check.status,0)
+})
+
 test('a direct URL without a matching pooled setting cannot silently select another branch', () => {
   const {spawnSync} = require('node:child_process')
   const child = spawnSync(process.execPath,['-e',"require('./environment')"],{

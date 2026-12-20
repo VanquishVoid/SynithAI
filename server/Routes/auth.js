@@ -14,7 +14,7 @@ const router = express.Router();
 // ─── Multer for avatar uploads ────────────────────────────────
 const avatarUpload = uploader('avatars', false)
 
-router.post(['/register','/resend-verification','/forgot-password'], (req,res,next) => {
+router.post(['/resend-verification','/forgot-password'], (req,res,next) => {
   if (require('../environment').services.mail) return next()
   res.status(503).json({message:'Email delivery is not configured.'})
 })
@@ -39,7 +39,7 @@ router.post("/register", async (req, res) => {
 
     const hashed = await bcrypt.hash(password, 10);
 
-    const verificationToken = crypto.randomBytes(32).toString("hex");
+    const verificationToken = require("../environment").services.mail ? crypto.randomBytes(32).toString("hex") : null;
 
     const newUser = await User.create({
       username,
@@ -51,13 +51,13 @@ router.post("/register", async (req, res) => {
       verificationToken
     });
 
-    const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
-    const verifyLink = `${clientUrl}/verify-email/${verificationToken}`;
-    if (!await sendVerificationEmail(newUser.email, verifyLink)) return res.status(503).json({message:"Verification mail unavailable. Retry via Login → Resend verification."});
-
-    return res.status(201).json({
-      message: "Account created successfully. Please check your email to verify your account.",
-    });
+    // The account is ready even if SMTP is slow or unavailable.
+    if (verificationToken) {
+      const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+      const link = clientUrl + "/verify-email/" + verificationToken;
+      void sendVerificationEmail(newUser.email, link);
+    }
+    return res.status(201).json({ message: "Account created. You can sign in now." });
   } catch (err) {
     console.error("─── REGISTER ERROR ───");
     console.error("Name:   ", err.name);
@@ -88,7 +88,7 @@ router.post("/login", async (req, res) => {
       return res.status(401).json({ message: "Incorrect password." });
     }
 
-    if (!user.isVerified) {
+    if (user.role === "admin" && !user.isVerified) {
       return res.status(403).json({ 
         message: "Please verify your email address before logging in.",
         requiresVerification: true,
@@ -110,6 +110,7 @@ router.post("/login", async (req, res) => {
         username:     user.username,
         email:        user.email,
         role:         user.role,
+        isVerified:   user.isVerified,
         artistStatus: user.artistStatus,
         avatarPath:   user.avatarPath   || null,
         bio:          user.bio          || null,

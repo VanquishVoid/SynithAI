@@ -5,18 +5,19 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import "../styles/Auth.css";
 
 export default function Login() {
-  const services = useServices()
+  const { services } = useServices()
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! Check your email to verify your account." : "");
+  const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! You can sign in now." : "");
   const [loading, setLoading] = useState(false);
   const [requiresVerification, setRequiresVerification] = useState(false);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
     setError("");
+    setRequiresVerification(false);
   };
 
   const handleSubmit = async (e) => {

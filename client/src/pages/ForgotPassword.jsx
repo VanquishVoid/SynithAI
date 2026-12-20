@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import '../styles/Auth.css'
 
 export default function ForgotPassword() {
-  const services = useServices()
+  const { services } = useServices()
 
   const [email, setEmail] = useState('')
   const [message, setMessage] = useState('')

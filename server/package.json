@@ -5,6 +5,7 @@
   "main": "server.js",
   "scripts": {
     "test": "node --test --test-force-exit --test-timeout=25000",
+    "test:deployment": "node --test checks/deployment.cjs",
     "migrate": "node migrate.js",
     "start": "node server.js",
     "dev": "nodemon server.js"
@@ -16,7 +17,6 @@
     "@supabase/supabase-js": "^2.105.4",
     "axios": "^1.16.0",
     "bcryptjs": "^2.4.3",
-    "cheerio": "^1.2.0",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
     "express": "^4.18.2",
@@ -38,7 +38,6 @@
   "overrides": {
     "uuid": "11.1.1",
     "qs": "6.17.2",
-    "css-what": "8.1.0",
     "minimatch": "11.0.19"
   }
 }

@@ -1,11 +1,9 @@
-import useServices from '../useServices'
 import { BASE } from '../config'
 import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import '../styles/Auth.css'
 
 export default function Register() {
-  const services = useServices()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' })
   const [isArtist, setIsArtist] = useState(false)
@@ -144,10 +142,9 @@ export default function Register() {
             </div>
           </div>
 
-          {services && !services.mail && <div role="status" className="auth-error">Registration requires email delivery. Please try again later.</div>}
           {error && <div className="auth-error">{error}</div>}
 
-          <button className="auth-btn" type="submit" disabled={loading || !services?.mail}>
+          <button className="auth-btn" type="submit" disabled={loading}>
             {loading
               ? <span className="btn-spinner"></span>
               : isArtist ? '🎤 Register & Apply as Artist' : 'Create Account'
@@ -164,17 +161,17 @@ export default function Register() {
       {showWelcome && (
         <div className="welcome-overlay">
           <div className="welcome-content">
-            <div className="welcome-icon">✉️</div>
-            <h2 className="welcome-title">Check Your Email</h2>
+            <div className="welcome-icon">✓</div>
+            <h2 className="welcome-title">Account Created</h2>
             <p className="welcome-text">
-              We've sent a verification link to <strong>{form.email}</strong>. 
-              Please click the link in the email to verify your account before logging in.
+              You can sign in now with your email and password.
+              Email verification is optional.
             </p>
             <button
               className="welcome-btn"
               onClick={() => navigate('/login')}
             >
-              Go to Login
+              Sign In
             </button>
           </div>
         </div>

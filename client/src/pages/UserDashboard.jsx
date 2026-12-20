@@ -1,4 +1,5 @@
-import useServices from '../useServices'
+import LyricsPanel from './LyricsPanel'
+import BillingButton from './BillingButton'
 import { useVoiceDJ } from '../useVoiceDJ'
 import { useNotifications } from '../useNotifications'
 import { BASE } from '../config'
@@ -420,7 +421,19 @@ export default function UserDashboard() {
     } catch (error) { console.warn('Operation failed', error.message) }
   }
 
-  useNotifications(loadNotifications)
+  // Stripe can change the plan while Checkout or the portal is in another tab.
+  const refreshPlan = useEffectEvent(loadSubStatus)
+  useEffect(() => {
+    function onFocus() { refreshPlan() }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
+
+  useNotifications(() => {
+    if (document.hidden) return
+    loadNotifications()
+    if (view === 'subscription') loadSubStatus()
+  })
 
   async function loadNotifications() {
     try {
@@ -2512,7 +2525,6 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
    SUBSCRIPTION VIEW
 ════════════════════════════════════════════════════════ */
 function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
-  const services = useServices()
   const [loading, setLoading] = useState(false)
   const [portalLoading, setPortalLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -2635,21 +2647,21 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
                 <div className="sub-active-badge">👑 Active — Elite Plan</div>
                 {subEndsAt && (
                   <div className="sub-renews">
-                    Renews {new Date(subEndsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+                    Current period ends {new Date(subEndsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                   </div>
                 )}
-                <button className="sub-manage-link" onClick={handlePortal} disabled={portalLoading || !services?.billing}>
-                  {!services?.billing ? 'Billing unavailable' : portalLoading ? 'Opening...' : 'Manage / Cancel Subscription'}
-                </button>
+                <BillingButton className="sub-manage-link" onClick={handlePortal} disabled={portalLoading}>
+                  {portalLoading ? 'Opening...' : 'Manage / Cancel Subscription'}
+                </BillingButton>
                 <button className="sub-manage-link"
                   onClick={async () => { setRefreshing(true); await onStatusChange(); setRefreshing(false) }} disabled={refreshing}>
                   {refreshing ? 'Checking...' : '↻ Refresh Status'}
                 </button>
               </div>
             ) : (
-              <button className="btn btn-premium sub-cta-btn" onClick={handleUpgrade} disabled={loading || !services?.billing}>
-                {!services?.billing ? 'Billing unavailable' : loading ? 'Redirecting...' : '👑 Upgrade to Elite — ₱199/mo'}
-              </button>
+              <BillingButton className="btn btn-premium sub-cta-btn" onClick={handleUpgrade} disabled={loading}>
+                {loading ? 'Redirecting...' : '👑 Upgrade to Elite — ₱199/mo'}
+              </BillingButton>
             )}
           </div>
         </div>
@@ -2683,7 +2695,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
    FULLSCREEN NOW PLAYING
 ════════════════════════════════════════════════════════ */
 function FullscreenPlayer({
-  song, playing, current, duration, onTogglePlay, onSeek,
+  song, playing, current, duration, audioRef, onTogglePlay, onSeek,
   onPrev, onNext, onClose, liked, onLike, isPremium,
   onUpgrade, idx, total, skipsOut, loopMode,
   onArtistClick
@@ -2691,72 +2703,8 @@ function FullscreenPlayer({
   const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const fmt = s => (!s || isNaN(s)) ? '0:00' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-  const [lyrics, setLyrics] = useState(null)
-  const [lyricsLoading, setLL] = useState(false)
-  const [lyricsError, setLE] = useState(false)
-
-  const lyricsRef = useRef(null)
   const canvasRef = useRef(null)
   const animRef = useRef(null)
-  const loadCurrentLyrics = useEffectEvent(() => fetchLyrics())
-
-  useEffect(() => {
-    if (!isPremium) return
-    const request = setTimeout(loadCurrentLyrics, 0)
-    return () => clearTimeout(request)
-  }, [song, isPremium])
-
-  async function fetchLyrics() {
-    setLyrics(null); setLL(true); setLE(false)
-    const artist = song.artist?.username || song.artist?.name || song.artist || ''
-    let title = song.title || ''
-
-    // Clean up title (remove common tags that break lyrics search)
-    title = title.replace(/\s*[([].*?(Official|Lyrics|Video|Explicit).*?[)\]]/gi, '').trim()
-    title = title.replace(/\s*feat\..*/gi, '').trim()
-    try {
-      const res = await fetch(`${BASE}/api/songs/lyrics?songId=${song.id}&artist=${encodeURIComponent(artist)}&title=${encodeURIComponent(title)}`, {
-        headers: authHdr(),
-      })
-      const d = await res.json()
-      const cleaned = d?.lyrics?.replace(/\r\n/g, '\n').trim() || ''
-      if (res.ok && cleaned.length > 0) {
-        setLyrics(cleaned)
-        setLE(false)
-      } else {
-        console.debug('[Lyrics] Not available for', artist, title, res.status, d)
-        setLyrics(null)
-        setLE(true)
-      }
-    } catch (err) {
-      console.error("Lyrics fetch failed:", err)
-      setLyrics(null)
-      setLE(true)
-    } finally {
-      setLL(false)
-    }
-  }
-
-  const parsedLines = useCallback(() => {
-    if (!lyrics) return []
-    const lrcRe = /\[(\d{1,3}):(\d{2}(?:\.\d{1,3})?)\](.*)/
-    const lines = lyrics.split('\n').map(l => {
-      const m = l.match(lrcRe)
-      if (m) return { time: Number(m[1]) * 60 + Number(m[2]), text: m[3].trim() }
-      return { time: null, text: l.trim() }
-    }).filter(l => l.text)
-    return lines
-  }, [lyrics])
-
-  const activeLine = parsedLines().reduce((active, line, index) =>
-    line.time !== null && current >= line.time ? index : active, -1)
-
-  useEffect(() => {
-    if (lyricsRef.current) {
-      const el = lyricsRef.current.querySelector('.lyric-line-active')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }, [activeLine])
 
   useEffect(() => {
     if (isPremium) return
@@ -2802,9 +2750,6 @@ function FullscreenPlayer({
     return () => window.removeEventListener('keydown', h)
   }, [onClose])
 
-  const lines = parsedLines()
-  const hasTimed = lines.some(l => l.time !== null)
-
   return (
     <div className={`fs-overlay ${isPremium ? 'is-premium' : ''}`} onClick={onClose}>
       <div className="fs-bg" style={{ backgroundImage: coverUrl ? `url(${coverUrl})` : undefined }} />
@@ -2841,7 +2786,8 @@ function FullscreenPlayer({
           <div className="fs-progress-wrap">
             <input type="range" min={0} max={100}
               value={duration ? (current / duration) * 100 : 0}
-              onChange={e => onSeek(e.target.value)}
+              aria-label="Playback position"
+              onInput={e => onSeek(e.currentTarget.value)}
               className="fs-slider" />
             <div className="fs-times">
               <span>{fmt(current)}</span>
@@ -2860,38 +2806,7 @@ function FullscreenPlayer({
 
         <div className="fs-right">
           {isPremium ? (
-            <div className="fs-lyrics-panel">
-              <div className="fs-lyrics-header">
-                <span className="fs-lyrics-title">🎤 Lyrics</span>
-                {lyricsLoading && <span className="fs-lyrics-loading">Loading…</span>}
-              </div>
-              {lyricsLoading && (
-                <div className="fs-lyrics-loading-state">
-                  {[1, 2, 3, 4, 5].map(i => <div key={i} className="fs-lyric-skeleton" style={{ width: `${50 + Math.random() * 40}%`, animationDelay: `${i * 0.1}s` }} />)}
-                </div>
-              )}
-              {lyricsError && !lyricsLoading && (
-                <div className="fs-lyrics-unavail">
-                  <div style={{ fontSize: 32, opacity: 0.3 }}>🎤</div>
-                  <div>Lyrics not available for this track.</div>
-                  <button className="btn btn-ghost" style={{ marginTop: 12, fontSize: 12 }} onClick={fetchLyrics}>↻ Try Again</button>
-                  <div style={{ fontSize: 12, opacity: 0.5, marginTop: 12 }}>Try searching on Genius or AZLyrics.</div>
-                </div>
-              )}
-              {lyrics && !lyricsLoading && (
-                <div className="fs-lyrics-scroll" ref={lyricsRef}>
-                  {lines.map((line, i) => {
-                    const isActive = hasTimed ? i === activeLine : false
-                    return (
-                      <div key={i}
-                        className={`fs-lyric-line ${isActive ? 'lyric-line-active' : ''} ${!line.text ? 'lyric-line-gap' : ''}`}>
-                        {line.text || '\u00A0'}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
+            <LyricsPanel key={song.id} songId={song.id} audioRef={audioRef} duration={duration} />
           ) : (
             <div className="fs-locked-panel">
               <canvas ref={canvasRef} className="fs-particles-canvas" />
@@ -3046,6 +2961,7 @@ function PlayerBar({
     <div className="player-bar-wrapper">
       {fullscreen && (
         <FullscreenPlayer
+          audioRef={audioRef}
           song={song} playing={playing} current={current} duration={duration}
           onTogglePlay={togglePlay}
           onSeek={val => { if (audioRef.current) audioRef.current.currentTime = (val / 100) * duration }}
