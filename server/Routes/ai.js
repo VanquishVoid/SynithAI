@@ -1,3 +1,4 @@
+const hasElite = require('../services/elite')
 const express = require("express");
 const verifyToken = require("../middleware/auth");
 const { User, Song, SongLike } = require("../models");
@@ -32,7 +33,7 @@ router.use(verifyToken);
 async function enforcePremium(req, res, next) {
   try {
     const user = await User.findByPk(req.user.id);
-    if (!user || user.subscriptionStatus !== "premium") {
+    if (!hasElite(user)) {
       return res.status(403).json({ 
         message: "This AI feature is Elite-only. Go Elite to unlock premium capabilities!", 
         code: "NOT_PREMIUM" 
@@ -53,7 +54,7 @@ async function allowPremiumOrArtist(req, res, next) {
       return res.status(401).json({ message: "Invalid user. Please log in again." });
     }
 
-    if (user.subscriptionStatus === "premium" || user.role === "artist") {
+    if (hasElite(user) || user.role === "artist") {
       req.fullUser = user;
       return next();
     }
@@ -84,8 +85,13 @@ function localQueue(req, mood) {
   const tastes = new Set(favorites.map(s=>s.genre).filter(Boolean))
   const artists = new Set(favorites.map(s=>s.artistId))
   const pattern = Object.hasOwn(moodPatterns,mood) ? moodPatterns[mood] : null
+  const terms = (mood || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+    .filter(term => term.length >= 3 && !['some','play','music','songs','with','the','for','like'].includes(term))
   function score(song) {
-    if (mood) return Number(pattern?.test([song.title,song.genre,song.description].join(' ')) || false)
+    if (mood) {
+      const text = [song.title,song.artist?.username,song.genre,song.description].join(' ').toLowerCase()
+      return Number(pattern?.test(text) || false) + terms.filter(term => text.includes(term)).length
+    }
     return 3*artists.has(song.artistId) + 2*tastes.has(song.genre) - Number(favorites.includes(song))
   }
   const songs = [...allSongs].sort((a,b)=>score(b)-score(a) || b.plays-a.plays || b.id-a.id)
@@ -162,7 +168,8 @@ Return a raw JSON object with exactly these keys (NO markdown code blocks, NO \`
  * Returns: { songs: [...], mood }
  */
 router.post("/mood-queue", enforcePremium, catalog, async (req, res) => {
-  const { mood } = req.body;
+  const mood = typeof req.body?.mood === 'string' ? req.body.mood.trim() : ''
+  if (mood.length > 160) return res.status(400).json({message:'Keep the request within 160 characters.'})
   const { allSongs } = req;
 
   if (!mood) {

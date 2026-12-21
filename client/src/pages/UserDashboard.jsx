@@ -1,23 +1,28 @@
+import { Avatar, ListenerNav, ListenerHome, MusicSearch, Cover } from './ListenerHome'
+import { Bell, Heart, ListMusic, Maximize2, MicVocal, Pause, Play, Repeat, Repeat1, RotateCw, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import LyricsPanel from './LyricsPanel'
 import BillingButton from './BillingButton'
 import { useVoiceDJ } from '../useVoiceDJ'
 import { useNotifications } from '../useNotifications'
 import { BASE } from '../config'
-import { useEffectEvent, useEffect, useRef, useState, useCallback } from 'react'
+import { useLayoutEffect, useEffectEvent, useEffect, useRef, useState, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import '../styles/Dashboard.css'
 import '../styles/Player.css'
 
-const NAV = [
-  { icon: '⊞', label: 'Home', view: 'home' },
-  { icon: '♪', label: 'Browse', view: 'browse' },
-  { icon: '✦', label: 'For You', view: 'foryou' },
-  { icon: '◑', label: 'Mood', view: 'mood' },
-  { icon: '♡', label: 'Library', view: 'library' },
-  { icon: '◎', label: 'Profile', view: 'profile' },
-  { icon: '★', label: 'Subscription', view: 'subscription' },
-]
+import '../styles/Listener.css'
 const authHdr = () => ({ Authorization: `Bearer ${localStorage.getItem('token')}` })
+async function listenerFetch(url, options) {
+  const session = localStorage.getItem('token')
+  const response = await fetch(url, options)
+  if (session !== localStorage.getItem('token')) throw new Error('Session changed')
+  if (response.status === 401) {
+    for (const key of ['user','role','token']) localStorage.removeItem(key)
+    window.dispatchEvent(new Event('listener-expired'))
+    throw new Error('Session expired')
+  }
+  return response
+}
 const FREE_DAILY_LIMIT = 20
 const FREE_SKIP_LIMIT = 6
 
@@ -95,68 +100,35 @@ function SearchableSelect({ options, value, onChange, placeholder = 'Search genr
 }
 
 /* ════════════════════════════════════════════════════════
-   USAGE BAR
+   PLAYBACK LIMITS
 ════════════════════════════════════════════════════════ */
-function UsageBar({ usage, onUpgrade }) {
-  if (!usage || usage.isPremium) return null
-  const playPct = Math.min(100, (usage.dailyPlays / usage.dailyLimit) * 100)
-  const skipPct = Math.min(100, (usage.skipsUsed / usage.skipLimit) * 100)
-  const playWarn = usage.playsRemaining <= 5
-  const skipWarn = usage.skipsRemaining <= 2
-  const playOut = usage.playsRemaining === 0
-  const skipOut = usage.skipsRemaining === 0
-
-  return (
-    <div className={`usage-bar ${playOut || skipOut ? 'usage-bar-warning' : ''}`}>
-      <div className="usage-bar-items">
-        <div className="usage-bar-item">
-          <div className="usage-bar-label">
-            <span>🎵 Daily Plays</span>
-            <span className={playOut ? 'usage-out' : playWarn ? 'usage-warn' : 'usage-ok'}>
-              {playOut ? 'Limit reached' : `${usage.playsRemaining} left`}
-            </span>
-          </div>
-          <div className="usage-track">
-            <div className="usage-fill"
-              style={{ width: `${playPct}%`, background: playOut ? '#e74c3c' : playWarn ? '#ffaa44' : '#4cca7a' }} />
-          </div>
-        </div>
-        <div className="usage-bar-item">
-          <div className="usage-bar-label">
-            <span>⏭ Skips / Hour</span>
-            <span className={skipOut ? 'usage-out' : skipWarn ? 'usage-warn' : 'usage-ok'}>
-              {skipOut ? 'Limit reached' : `${usage.skipsRemaining} left`}
-            </span>
-          </div>
-          <div className="usage-track">
-            <div className="usage-fill"
-              style={{ width: `${skipPct}%`, background: skipOut ? '#e74c3c' : skipWarn ? '#ffaa44' : '#4cca7a' }} />
-          </div>
-        </div>
-      </div>
-      <button className="btn btn-premium usage-upgrade-btn" onClick={onUpgrade}>
-        👑 Go Elite
-      </button>
-    </div>
-  )
+function AccessDialog({children,onClose}) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const modal = ref.current
+    const trigger = document.activeElement
+    modal.showModal()
+    return () => { modal.close(); trigger?.focus() }
+  },[])
+  return <dialog ref={ref} aria-labelledby="access-message" className="access-dialog"
+    onCancel={onClose} onClick={event=>{if (event.target===ref.current) onClose()}}>
+    {children}
+  </dialog>
 }
 
-/* ════════════════════════════════════════════════════════
-   LIMIT MODAL
-════════════════════════════════════════════════════════ */
 function LimitModal({ type, onUpgrade, onClose }) {
   const isDaily = type === 'DAILY_LIMIT'
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <AccessDialog onClose={onClose}>
       <div className="modal limit-modal" onClick={e => e.stopPropagation()}>
         <div className="limit-modal-icon">{isDaily ? '🎵' : '⏭'}</div>
-        <div className="limit-modal-title">
+        <div id="access-message" className="limit-modal-title">
           {isDaily ? 'Daily limit reached' : 'No skips left this hour'}
         </div>
         <div className="limit-modal-desc">
           {isDaily
-            ? `Verified Listeners can stream ${FREE_DAILY_LIMIT} songs per day. Upgrade to Elite for unlimited plays.`
-            : `Verified Listeners get ${FREE_SKIP_LIMIT} skips per hour. Elite members skip without limits.`
+            ? `Listeners can stream ${FREE_DAILY_LIMIT} songs per day. Upgrade to Elite for unlimited plays.`
+            : `Listeners get ${FREE_SKIP_LIMIT} skips per hour. Elite members skip without limits.`
           }
         </div>
         <div className="limit-modal-actions">
@@ -166,7 +138,7 @@ function LimitModal({ type, onUpgrade, onClose }) {
           <button className="btn btn-ghost" onClick={onClose}>Maybe Later</button>
         </div>
       </div>
-    </div>
+    </AccessDialog>
   )
 }
 
@@ -176,15 +148,15 @@ function LimitModal({ type, onUpgrade, onClose }) {
 function PremiumFeatureModal({ feature, onUpgrade, onClose }) {
   const isShuf = feature === 'shuffle'
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <AccessDialog onClose={onClose}>
       <div className="modal limit-modal" onClick={e => e.stopPropagation()}>
         <div className="limit-modal-icon">{isShuf ? '🔀' : '🔁'}</div>
-        <div className="limit-modal-title">
+        <div id="access-message" className="limit-modal-title">
           {isShuf ? 'Shuffle is Elite-only' : 'Loop is Elite-only'}
         </div>
         <div className="limit-modal-desc">
           {isShuf
-            ? 'Verified Listeners play in default order. Upgrade to Elite for full shuffle control over your queue.'
+            ? 'Standard uses automatic shuffle. Upgrade to Elite for full shuffle control over your queue.'
             : 'Looping tracks is an Elite feature. Upgrade to replay your favorites on demand with loop-one or loop-all.'}
         </div>
         <div className="limit-modal-actions">
@@ -194,7 +166,7 @@ function PremiumFeatureModal({ feature, onUpgrade, onClose }) {
           <button className="btn btn-ghost" onClick={onClose}>Maybe Later</button>
         </div>
       </div>
-    </div>
+    </AccessDialog>
   )
 }
 
@@ -218,7 +190,7 @@ function VoiceDJToast({ toast }) {
 
 function NotificationToast({ toast }) {
   return (
-    <div className={`notif-toast ${toast.visible ? 'visible' : ''} type-${toast.type}`}>
+    <div role="status" className={`notif-toast ${toast.visible ? 'visible' : ''} type-${toast.type}`}>
       <div className="notif-icon">
         {toast.type === 'success' ? '✓' : toast.type === 'error' ? '✕' : 'ℹ'}
       </div>
@@ -265,8 +237,17 @@ export default function UserDashboard() {
   const location = useLocation()
 
   const [view, setView] = useState(location.state?.upgraded ? 'subscription' : 'home')
+  const [createKey,setCreateKey]=useState(0)
+  const [djPrompt,setDJPrompt]=useState('')
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [songs, setSongs] = useState([])
+  const [catalogStatus,setCatalogStatus] = useState('loading')
+  const catalogRequest = useRef(0)
+  useEffect(() => {
+    const expire = () => navigate('/login?expired=1',{replace:true})
+    window.addEventListener('listener-expired',expire)
+    return () => window.removeEventListener('listener-expired',expire)
+  },[navigate])
   const [albums, setAlbums] = useState([])
   const [playlist, setPlaylist] = useState([])
   const [publicPlaylists, setPublicPlaylists] = useState([])
@@ -278,6 +259,7 @@ export default function UserDashboard() {
   const [liked, setLiked] = useState([])
   const [savedPlaylists, setSavedPlaylists] = useState([])
   const [subStatus, setSubStatus] = useState('free')
+  const [manageBilling,setManageBilling] = useState(false)
   const [subEndsAt, setSubEndsAt] = useState(null)
   const [ctxMenu, setCtxMenu] = useState(null)
   const [usage, setUsage] = useState(null)
@@ -302,7 +284,20 @@ export default function UserDashboard() {
   const [loopMode, setLoopMode] = useState('none') // 'none' | 'all' | 'one'
 
   const isPremium = subStatus === 'premium'
-  const { speak, toast: djToast } = useVoiceDJ(isPremium)
+  const introKey = 'synith.dj-intros.' + user?.id
+  const [intros, setIntros] = useState(() => localStorage.getItem(introKey) === 'on')
+  const { speak, stop, toast: djToast } = useVoiceDJ(isPremium && intros)
+  function toggleIntros() {
+    if (intros) stop()
+    localStorage.setItem(introKey, intros ? 'off' : 'on')
+    setIntros(!intros)
+  }
+  const introSwitch = isPremium && (
+    <button type="button" className="intro-switch" role="switch" aria-checked={intros}
+      aria-label="Spoken intros" title="Spoken track introductions" onClick={toggleIntros}>
+      <span aria-hidden="true" /> Intros {intros ? 'on' : 'off'}
+    </button>
+  )
   const [notif, setNotif] = useState({ visible: false, message: '', type: 'info' })
   const notifTimerRef = useRef(null)
 
@@ -319,14 +314,13 @@ export default function UserDashboard() {
     if (!stored) { navigate('/login'); return }
     const parsed = JSON.parse(stored)
     if (parsed.role !== 'user') { navigate('/login'); return }
-    loadSongs()
-    loadAlbums()
+    loadCatalog()
     loadPlaylist()
     loadPublicPlaylists()
     loadSubStatus()
     loadUsage()
     loadLibrary()
-    fetch(BASE + '/api/songs/history', { headers: authHdr() })
+    listenerFetch(BASE + '/api/songs/history', { headers: authHdr() })
       .then(res => res.ok ? res.json() : [])
       .then(rows => setHistory(rows.map(row => row.id)))
       .catch(error => console.warn('History unavailable', error.message))
@@ -349,44 +343,53 @@ export default function UserDashboard() {
     return () => window.removeEventListener('click', close)
   }, [])
 
-  async function loadSongs() {
+  async function loadCatalog() {
+    const request = ++catalogRequest.current
+    setCatalogStatus('loading')
     try {
-      const res = await fetch(`${BASE}/api/songs/approved`, { headers: authHdr() })
-      if (res.ok) setSongs(await res.json())
-    } catch (error) { console.warn('Operation failed', error.message) }
+      const [tracks, releases] = await Promise.all(['/api/songs/approved','/api/albums/published'].map(async path => {
+        const res = await listenerFetch(BASE+path,{headers:authHdr()})
+        if (!res.ok) throw new Error()
+        return res.json()
+      }))
+      if (request !== catalogRequest.current) return
+      setSongs(tracks)
+      setAlbums(releases)
+      setCatalogStatus('ready')
+    } catch {
+      if (request === catalogRequest.current) setCatalogStatus('error')
+    }
   }
 
   async function loadPlaylist() {
     try {
-      const res = await fetch(`${BASE}/api/playlist/my`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/playlist/my`, { headers: authHdr() })
       if (res.ok) setPlaylist(await res.json())
-    } catch (error) { console.warn('Operation failed', error.message) }
-  }
-
-  async function loadAlbums() {
-    try {
-      const res = await fetch(`${BASE}/api/albums/published`, { headers: authHdr() })
-      if (res.ok) setAlbums(await res.json())
     } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   async function loadPublicPlaylists() {
     try {
-      const res = await fetch(`${BASE}/api/playlist/public`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/playlist/public`, { headers: authHdr() })
       if (res.ok) setPublicPlaylists(await res.json())
     } catch (error) { console.warn('Operation failed', error.message) }
   }
 
-  async function loadSubStatus() {
+  async function loadSubStatus(refresh=false) {
     try {
-      const res = await fetch(`${BASE}/api/stripe/status`, { headers: authHdr() })
+      const res = await listenerFetch(BASE+'/api/stripe/'+(refresh?'refresh':'status'), {
+        headers:authHdr(), method:refresh?'POST':'GET'
+      })
+      if (!res.ok && refresh) showNotif('Could not refresh billing. Try again.', 'error')
       if (res.ok) {
         const data = await res.json()
         setSubStatus(data.status)
         if (data.status !== 'premium') { setIsShuffled(false); setLoopMode('none') }
         setSubEndsAt(data.endsAt)
-        const stored = JSON.parse(localStorage.getItem('user') || '{}')
-        const updated = { ...stored, subscriptionStatus: data.status }
+        setManageBilling(Boolean(data.manageBilling))
+        const stored = JSON.parse(localStorage.getItem('user') || 'null')
+        if (!stored || stored.id !== user.id) return
+        const updated = { ...stored, isVerified: data.isVerified ?? stored.isVerified, subscriptionStatus: data.status }
         localStorage.setItem('user', JSON.stringify(updated))
         setUser(updated)
       }
@@ -395,7 +398,7 @@ export default function UserDashboard() {
 
   async function loadUsage() {
     try {
-      const res = await fetch(`${BASE}/api/songs/my-usage`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/songs/my-usage`, { headers: authHdr() })
       if (res.ok) setUsage(await res.json())
     } catch (error) { console.warn('Operation failed', error.message) }
   }
@@ -403,8 +406,8 @@ export default function UserDashboard() {
   async function loadLibrary() {
     try {
       const [lRes, sRes] = await Promise.all([
-        fetch(`${BASE}/api/library/likes`, { headers: authHdr() }),
-        fetch(`${BASE}/api/library/saved`, { headers: authHdr() })
+        listenerFetch(`${BASE}/api/library/likes`, { headers: authHdr() }),
+        listenerFetch(`${BASE}/api/library/saved`, { headers: authHdr() })
       ])
       if (lRes.ok) setLiked(await lRes.json())
       if (sRes.ok) {
@@ -416,15 +419,32 @@ export default function UserDashboard() {
 
   async function loadFollowingList() {
     try {
-      const res = await fetch(`${BASE}/api/artist/following/all`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/artist/following/all`, { headers: authHdr() })
       if (res.ok) setFollowingList(await res.json())
     } catch (error) { console.warn('Operation failed', error.message) }
   }
 
   // Stripe can change the plan while Checkout or the portal is in another tab.
-  const refreshPlan = useEffectEvent(loadSubStatus)
+  const refreshPlan = useEffectEvent(() => loadSubStatus())
+  const refreshUsage = useEffectEvent(loadUsage)
   useEffect(() => {
-    function onFocus() { refreshPlan() }
+    if (!isPremium || !subEndsAt) return
+    let timer
+    function checkExpiry() {
+      const remaining = new Date(subEndsAt).getTime() - Date.now()
+      if (remaining > 0) timer = setTimeout(checkExpiry,Math.min(remaining,86400000))
+      else { refreshPlan(); refreshUsage() }
+    }
+    checkExpiry()
+    return () => clearTimeout(timer)
+  }, [subEndsAt,isPremium])
+  useEffect(() => {
+    if (isPremium || !usage || (usage.skipsRemaining && usage.playsRemaining)) return
+    const timer = setTimeout(refreshUsage, 3600000 - Date.now() % 3600000 + 500)
+    return () => clearTimeout(timer)
+  }, [usage,isPremium])
+  useEffect(() => {
+    function onFocus() { refreshPlan(); refreshUsage() }
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
@@ -437,7 +457,7 @@ export default function UserDashboard() {
 
   async function loadNotifications() {
     try {
-      const res = await fetch(`${BASE}/api/auth/notifications`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/auth/notifications`, { headers: authHdr() })
       if (res.ok) {
         const data = await res.json()
         setNotifications(data)
@@ -448,7 +468,7 @@ export default function UserDashboard() {
 
   async function markRead(id) {
     try {
-      const res = await fetch(`${BASE}/api/auth/notifications/${id}/read`, {
+      const res = await listenerFetch(`${BASE}/api/auth/notifications/${id}/read`, {
         method: 'PUT', headers: authHdr()
       })
       if (res.ok) {
@@ -460,7 +480,7 @@ export default function UserDashboard() {
 
   async function dismissNotification(id) {
     try {
-      const res = await fetch(`${BASE}/api/auth/notifications/${id}`, {
+      const res = await listenerFetch(`${BASE}/api/auth/notifications/${id}`, {
         method: 'DELETE', headers: authHdr()
       })
       if (res.ok) {
@@ -475,7 +495,7 @@ export default function UserDashboard() {
 
   async function clearAllNotifications() {
     try {
-      const res = await fetch(`${BASE}/api/auth/notifications`, {
+      const res = await listenerFetch(`${BASE}/api/auth/notifications`, {
         method: 'DELETE', headers: authHdr()
       })
       if (res.ok) {
@@ -488,7 +508,7 @@ export default function UserDashboard() {
 
   async function markAllRead() {
     try {
-      const res = await fetch(`${BASE}/api/auth/notifications/read-all`, {
+      const res = await listenerFetch(`${BASE}/api/auth/notifications/read-all`, {
         method: 'PUT', headers: authHdr()
       })
       if (res.ok) {
@@ -508,13 +528,13 @@ export default function UserDashboard() {
     setLoadingArtist(true)
     setView('artist-profile')
     try {
-      const res = await fetch(`${BASE}/api/auth/artist/${encodeURIComponent(username)}`, { headers: authHdr() })
+      const res = await listenerFetch(`${BASE}/api/auth/artist/${encodeURIComponent(username)}`, { headers: authHdr() })
       if (res.ok) {
         const data = await res.json()
         setArtistProfile(data)
 
         // Also fetch follow status
-        const fRes = await fetch(`${BASE}/api/artist/${data.artist.id}/follow-status`, { headers: authHdr() })
+        const fRes = await listenerFetch(`${BASE}/api/artist/${data.artist.id}/follow-status`, { headers: authHdr() })
         if (fRes.ok) {
           const fData = await fRes.json()
           setIsFollowing(fData.isFollowing)
@@ -531,7 +551,10 @@ export default function UserDashboard() {
 
   }
 
-  async function playSong(song, queue) {
+  const selection = useRef(0)
+  async function playSong(song, queue, skip = false) {
+    const request = ++selection.current
+    if (skip === true && usage?.skipsRemaining === 0 && !isPremium) { setLimitModal('SKIP_LIMIT'); return }
     if (currentSong?.id === song.id) {
       setIsPlaying(!isPlaying)
       return
@@ -539,18 +562,27 @@ export default function UserDashboard() {
 
     let streamUrl
     try {
-      const res = await fetch(`${BASE}/api/songs/${song.id}/play`, {
-        method: 'POST', headers: authHdr()
+      const res = await listenerFetch(`${BASE}/api/songs/${song.id}/play`, {
+        method: 'POST', headers: {...authHdr(), 'Content-Type':'application/json'}, body:JSON.stringify({skip})
       })
       const data = await res.json()
+      if (request !== selection.current) return
+      if (res.status === 403 && data.code === 'SKIP_LIMIT') {
+        loadUsage()
+        setLimitModal('SKIP_LIMIT')
+        return
+      }
       if (res.status === 403 && data.code === 'DAILY_LIMIT') {
         setLimitModal('DAILY_LIMIT')
         return
       }
-      if (!res.ok) throw new Error()
+      if (!res.ok || !data.streamUrl) throw new Error()
       streamUrl = data.streamUrl
-      if (!isPremium) loadUsage()
-    } catch { showNotif('Cannot start this track. Please try again.', 'error'); return }
+      if (typeof data.isPremium === 'boolean') {
+        setUsage(data)
+        if (data.isPremium !== isPremium) loadSubStatus()
+      } else if (!isPremium) loadUsage()
+    } catch { if (request !== selection.current) return; showNotif('Cannot start this track. Please try again.', 'error'); return }
 
     setHistory(prev => [song.id, ...prev.filter(id => id !== song.id)].slice(0, 25))
     let resolvedQueue = queue || songs
@@ -564,33 +596,14 @@ export default function UserDashboard() {
     setCurrentSong({ ...song, streamUrl })
     setCurrentQueue(resolvedQueue)
     setIsPlaying(true)
-    speak(song)
+    stop()
   }
 
   async function handleSkip(direction, currentIdx, queue) {
     const targetIdx = direction === 'next' ? currentIdx + 1 : currentIdx - 1
     if (targetIdx < 0 || targetIdx >= queue.length) return
 
-    if (!isPremium) {
-      try {
-        const res = await fetch(`${BASE}/api/songs/${currentSong?.id}/skip`, {
-          method: 'POST', headers: authHdr()
-        })
-        const data = await res.json()
-        if (res.status === 403 && data.code === 'SKIP_LIMIT') {
-          setLimitModal('SKIP_LIMIT')
-          return
-        }
-        if (!res.ok) throw new Error()
-        setUsage(prev => prev ? {
-          ...prev,
-          skipsUsed: data.skipsUsed,
-          skipsRemaining: Math.max(0, FREE_SKIP_LIMIT - data.skipsUsed),
-        } : prev)
-      } catch { showNotif("Could not skip track.", "error"); return }
-    }
-
-    playSong(queue[targetIdx], queue)
+    playSong(queue[targetIdx], queue, true)
   }
 
   function handleShuffleToggle() {
@@ -611,7 +624,7 @@ export default function UserDashboard() {
 
   async function toggleLike(songId) {
     try {
-      const res = await fetch(`${BASE}/api/library/likes/${songId}`, {
+      const res = await listenerFetch(`${BASE}/api/library/likes/${songId}`, {
         method: 'POST', headers: authHdr()
       })
       if (res.ok) {
@@ -625,7 +638,7 @@ export default function UserDashboard() {
   async function toggleSavePlaylist(id, type = 'playlist') {
     const endpoint = type === 'album' ? `save-album/${id}` : `save-playlist/${id}`
     try {
-      const res = await fetch(`${BASE}/api/library/${endpoint}`, {
+      const res = await listenerFetch(`${BASE}/api/library/${endpoint}`, {
         method: 'POST', headers: authHdr()
       })
       if (res.ok) {
@@ -640,7 +653,7 @@ export default function UserDashboard() {
   async function toggleFollow(artistId) {
     try {
       const method = isFollowing ? 'DELETE' : 'POST'
-      const res = await fetch(`${BASE}/api/artist/${artistId}/follow`, {
+      const res = await listenerFetch(`${BASE}/api/artist/${artistId}/follow`, {
         method, headers: authHdr()
       })
       if (res.ok) {
@@ -669,7 +682,7 @@ export default function UserDashboard() {
 
   async function toggleNotifications(artistId) {
     try {
-      const res = await fetch(`${BASE}/api/artist/${artistId}/notifications`, {
+      const res = await listenerFetch(`${BASE}/api/artist/${artistId}/notifications`, {
         method: 'PUT', headers: authHdr()
       })
       if (res.ok) {
@@ -697,14 +710,29 @@ export default function UserDashboard() {
   }
 
   if (!user) return null
-  const initials = (user.username || 'U').slice(0, 2).toUpperCase()
-  const avatarUrl = user.avatarPath ? `${BASE}/uploads/avatars/${user.avatarPath}` : null
+  function go(next) {
+    setShowNotifCenter(false)
+    setOpenPlaylistSource(null)
+    setOpenPlaylistReq(null)
+    setDJPrompt('')
+    setCreateKey(0)
+    setView(next)
+  }
+  function openCollection(item) {
+    setOpenPlaylistSource(view === 'playlist' ? 'library' : view)
+    setView('playlist')
+    setOpenPlaylistReq(item)
+  }
+  function requestDJ(prompt) {
+    go('mood')
+    if (isPremium) setDJPrompt(prompt)
+  }
   const likedSongs = songs.filter(s => liked.includes(s.id))
 
   return (
     <div className={`dash-shell listener-shell ${isPremium ? 'is-premium' : ''}`}>
 
-      <VoiceDJToast toast={djToast} />
+      {intros && isPremium && currentSong && <VoiceDJToast toast={djToast} />}
       <NotificationToast toast={notif} />
 
       {limitModal && (
@@ -737,104 +765,21 @@ export default function UserDashboard() {
         />
       )}
 
-      <aside className="sidebar" style={{
-        paddingBottom: currentSong ? 112 : 24,
-        transition: 'padding-bottom 0.4s cubic-bezier(0.4, 0, 0.2, 1)'
-      }}>
-        <div className="sidebar-logo">
-          <div className="sidebar-logo-row">
-            <div>
-              <span className="logo-text">Synith AI</span>
-              <span className="role-badge user">Verified Listener</span>
-            </div>
-            <button className="sidebar-avatar-btn" onClick={() => setView('profile')} title="My Profile">
-              {avatarUrl
-                ? <img src={avatarUrl} alt="avatar" className="sidebar-avatar-img" />
-                : <span className="sidebar-avatar-initials">{initials}</span>
-              }
-              {isPremium && <span className="sidebar-avatar-crown">👑</span>}
-            </button>
-          </div>
-        </div>
-
-        <nav className="sidebar-nav">
-          {NAV.map(n => {
-            let effectiveView = view;
-            if (effectiveView === 'playlist' && openPlaylistSource && openPlaylistSource !== 'playlist') {
-              effectiveView = openPlaylistSource;
-            }
-            if (effectiveView === 'artist-profile' && artistProfileSource) {
-              effectiveView = artistProfileSource;
-            }
-
-            const isActive = (n.view === effectiveView);
-
-            return (
-              <button key={n.view} className={`nav-item ${isActive ? 'active' : ''}`}
-                onClick={() => {
-                  setOpenPlaylistSource(null);
-                  if (n.view === 'playlist') {
-                    setOpenPlaylistReq(null);
-                  }
-                  setView(n.view);
-                }}>
-                <span className="nav-icon">{n.icon}</span>
-                {n.label}
-                {n.view === 'subscription' && isPremium && (
-                  <span style={{ marginLeft: 'auto', fontSize: 12 }}>👑</span>
-                )}
-              </button>
-            )
-          })}
-        </nav>
-
-        {!isPremium && usage && (
-          <div className="sidebar-usage">
-            <div className="sidebar-usage-row">
-              <span>🎵 {usage.playsRemaining}/{usage.dailyLimit} plays</span>
-              <span>⏭ {usage.skipsRemaining}/{usage.skipLimit} skips</span>
-            </div>
-            <div className="usage-track" style={{ marginTop: 6 }}>
-              <div className="usage-fill"
-                style={{
-                  width: `${(usage.dailyPlays / usage.dailyLimit) * 100}%`,
-                  background: usage.playsRemaining === 0 ? '#e74c3c' : usage.playsRemaining <= 5 ? '#ffaa44' : '#4cca7a'
-                }} />
-            </div>
-            <button className="btn btn-premium"
-              style={{ marginTop: 10, width: '100%', justifyContent: 'center', fontSize: 11, padding: '7px' }}
-              onClick={() => setView('subscription')}>
-              👑 Go Elite
-            </button>
-          </div>
-        )}
-
-        {isPremium && (
-          <div style={{ padding: '12px 14px 0', borderTop: '1px solid rgba(255,204,68,0.1)', marginTop: 'auto', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', background: 'rgba(255,204,68,0.06)', borderRadius: 10, border: '1px solid rgba(255,204,68,0.15)' }}>
-              <span style={{ fontSize: 16 }}>👑</span>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: '#ffcc44', letterSpacing: 1 }}>ELITE MEMBER</div>
-                <div style={{ fontSize: 10, color: 'rgba(255,204,68,0.5)', marginTop: 1 }}>Voice DJ · Unlimited</div>
-              </div>
-            </div>
-          </div>
-        )}
-      </aside>
-
-      <div className="dash-main" style={{ marginBottom: currentSong ? 88 : 0 }}>
+      <ListenerNav user={user} active={view==='playlist'?openPlaylistSource:view} go={go}
+        playlists={playlist} open={openCollection} create={()=>{go('library');setCreateKey(Date.now())}}/>
+      <div className="dash-main">
         <header className="topbar">
-          <span className="topbar-title">{NAV.find(n => n.view === view)?.label}</span>
+          <MusicSearch songs={songs} albums={albums} playlists={playlist} onPlay={playSong}
+            artist={loadArtistProfile} open={openCollection} search={term=>{
+              setBrowseState({type:'songs',search:term,genre:''});go('browse')
+            }}/>
           <div className="topbar-right">
-            {isPremium && <span className="badge badge-elite">👑 Elite</span>}
-            {!isPremium && usage && (
-              <span className={`usage-topbar-pill ${usage.playsRemaining === 0 ? 'usage-out' : usage.playsRemaining <= 5 ? 'usage-warn' : ''}`}>
-                🎵 {usage.playsRemaining} plays left today
-              </span>
-            )}
+            {!isPremium && usage && <button className="studio-allowance" onClick={()=>go('subscription')}>
+              {usage.playsRemaining} plays · {usage.skipsRemaining} skips left
+            </button>}
             <div style={{ position: 'relative' }}>
               <button className="topbar-btn" onClick={() => setShowNotifCenter(!showNotifCenter)} title="Notifications">
-                <span style={{ fontSize: 20 }}>🔔</span>
+                <Bell size={26} strokeWidth={1.6} aria-hidden="true"/>
                 {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
               </button>
               {showNotifCenter && (
@@ -884,24 +829,24 @@ export default function UserDashboard() {
                 </div>
               )}
             </div>
-            <span className="topbar-greeting">Welcome, <span>{user.username}</span></span>
+            <button className="studio-account" onClick={()=>go('profile')}><Avatar user={user}/><span className="action-name">My profile</span></button>
           </div>
         </header>
 
-        {!isPremium && (
-          <UsageBar usage={usage} onUpgrade={() => setView('subscription')} />
-        )}
-
         <div className="dash-content">
-          {view === 'home' && (
-            <HomeView history={history} songs={songs} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
-              currentSong={currentSong} isPlaying={isPlaying} isPremium={isPremium}
-              onUpgrade={() => setView('subscription')} onRightClick={handleRightClick} usage={usage}
-              onOpenAlbum={(alb) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(alb); }}
-              onArtistClick={loadArtistProfile}
-              savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist} />
+          {catalogStatus === 'loading' && <p role="status">Loading music…</p>}
+          {catalogStatus === 'error' && <div role="alert">Couldn’t load your music. <button className="btn btn-ghost" onClick={loadCatalog}>Retry</button></div>}
+          {view === 'home' && catalogStatus === 'ready' && (
+            <ListenerHome introSwitch={introSwitch} user={user} songs={songs} history={history} liked={liked} onLike={toggleLike}
+              onPlay={playSong} currentSong={currentSong} isPlaying={isPlaying} request={requestDJ}
+              onRightClick={handleRightClick} onArtistClick={loadArtistProfile}/>
           )}
-          {view === 'browse' && (
+          {['browse','foryou','mood'].includes(view) && <nav aria-label="Discover music" className="studio-tabs">
+            {Object.entries({browse:'Browse',foryou:'For You',mood:'Mood'}).map(([key,label])=>
+              <button key={key} aria-pressed={key===view} onClick={()=>go(key)}>{label}</button>)}
+            {introSwitch}
+          </nav>}
+          {view === 'browse' && catalogStatus === 'ready' && (
             <BrowseView songs={songs} publicPlaylists={publicPlaylists} albums={albums} liked={liked} onPlay={playSong} onLike={toggleLike}
               savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
               currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
@@ -910,7 +855,7 @@ export default function UserDashboard() {
               browseState={browseState} setBrowseState={setBrowseState} />
           )}
           {view === 'library' && (
-            <LibraryView songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike}
+            <LibraryView key={createKey} creatingNew={Boolean(createKey)} songs={likedSongs} liked={liked} onPlay={playSong} onLike={toggleLike}
               publicPlaylists={publicPlaylists} albums={albums} savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
               onOpenPlaylist={(pl) => { setOpenPlaylistSource(view); setView('playlist'); setOpenPlaylistReq(pl); }}
               currentSong={currentSong} isPlaying={isPlaying} onRightClick={handleRightClick}
@@ -920,25 +865,28 @@ export default function UserDashboard() {
 
           )}
           {view === 'playlist' && (
-            <PlaylistView playlist={playlist} songs={songs} onRefresh={loadPlaylist}
+            <PlaylistView key={(openPlaylistReq?.artistId || openPlaylistReq?.artist ? 'album:' : 'playlist:')+openPlaylistReq?.id} playlist={playlist} songs={songs} onRefresh={loadPlaylist}
               onPlay={playSong} currentSong={currentSong} isPlaying={isPlaying} liked={liked}
               publicPlaylists={publicPlaylists} savedPlaylists={savedPlaylists} onSavePlaylist={toggleSavePlaylist}
               onLike={toggleLike} onRightClick={handleRightClick}
               user={user}
               showNotif={showNotif}
               onArtistClick={loadArtistProfile}
-              externalPlaylist={openPlaylistReq} onClearExternal={() => setOpenPlaylistReq(null)}
+              selected={openPlaylistReq}
               onBack={() => {
                 if (openPlaylistSource) { setView(openPlaylistSource); setOpenPlaylistSource(null) }
               }} />
           )}
+          {view === 'profile' && <div className="studio-tabs"><button onClick={()=>go('subscription')}>Subscription &amp; billing</button>
+            <span>{user.isVerified?'Email verified':'Email unverified'}</span>
+            {!isPremium && usage && <span>{usage.playsRemaining} plays today · {usage.skipsRemaining} skips this hour</span>}</div>}
           {view === 'profile' && (
             <ProfileView likedCount={liked.length} user={user} followingCount={followingList.length} onLogout={logout} isPremium={isPremium}
               onManageSub={() => setView('subscription')} onProfileUpdate={handleProfileUpdate} />
           )}
 
           {view === 'subscription' && (
-            <SubscriptionView isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />
+            <SubscriptionView manageBilling={manageBilling} isPremium={isPremium} subEndsAt={subEndsAt} onStatusChange={loadSubStatus} />
           )}
           {view === 'foryou' && (
             <ForYouView isPremium={isPremium} onUpgrade={() => setView('subscription')} songs={songs} liked={liked}
@@ -946,7 +894,7 @@ export default function UserDashboard() {
               onRightClick={handleRightClick} onArtistClick={loadArtistProfile} />
           )}
           {view === 'mood' && (
-            <MoodView isPremium={isPremium} onUpgrade={() => setView('subscription')} songs={songs} liked={liked}
+            <MoodView key={djPrompt} prompt={djPrompt} isPremium={isPremium} onUpgrade={() => setView('subscription')} songs={songs} liked={liked}
               onPlay={playSong} onLike={toggleLike} currentSong={currentSong} isPlaying={isPlaying}
               onRightClick={handleRightClick} onArtistClick={loadArtistProfile} />
           )}
@@ -975,14 +923,15 @@ export default function UserDashboard() {
       </div>
 
       {currentSong && (
-        <PlayerBar
+        <PlayerBar onIntro={speak} onSilence={stop}
           song={currentSong}
           playing={isPlaying}
           setPlaying={setIsPlaying}
           songs={currentQueue.length ? currentQueue : songs}
-          onChangeSong={s => playSong(s, currentQueue)}
+          onArtistClick={loadArtistProfile}
+          onChangeSong={(s,skip) => playSong(s, currentQueue, skip)}
           onSkip={(dir, idx, q) => handleSkip(dir, idx, q)}
-          onClose={() => setCurrentSong(null)}
+          onClose={() => { selection.current++; setCurrentSong(null); setIsPlaying(false); stop() }}
           liked={liked}
           onLike={toggleLike}
           isPremium={isPremium}
@@ -1011,7 +960,7 @@ function ContextMenu({ x, y, song, playlist, liked, onPlay, onLike, onClose, onP
   async function addToPlaylist(playlistId) {
     setAdding(playlistId); setFeedback('')
     try {
-      const res = await fetch(`${BASE}/api/playlist/${playlistId}/songs`, {
+      const res = await listenerFetch(`${BASE}/api/playlist/${playlistId}/songs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ songId: song.id }),
@@ -1032,7 +981,7 @@ function ContextMenu({ x, y, song, playlist, liked, onPlay, onLike, onClose, onP
     if (!name?.trim()) return
     if ([...name.trim()].length > 100) return setFeedback('Use at most 100 characters')
     try {
-      const r1 = await fetch(`${BASE}/api/playlist`, {
+      const r1 = await listenerFetch(`${BASE}/api/playlist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ name: name.trim() }),
@@ -1097,13 +1046,13 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying, onRightClick, onArti
       <div className="song-cover">
         {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="song-cover-placeholder">♪</div>}
         <div className="song-play-overlay">{isPlaying ? '⏸' : '▶'}</div>
-        <button className={`song-like-btn ${liked ? 'liked' : ''}`}
+        <button aria-label={'Like '+song.title} aria-pressed={liked} className={`song-like-btn ${liked ? 'liked' : ''}`}
           onClick={e => { e.stopPropagation(); onLike(song.id) }}>
           {liked ? '♥' : '♡'}
         </button>
       </div>
       <div className="song-info">
-        <div className="song-title">{song.title}</div>
+        <button className="song-title" aria-label={(isPlaying?'Pause ':'Play ')+song.title}>{song.title}</button>
         <div className="song-artist" onClick={e => {
           if (onArtistClick && song.artist?.username) {
             e.stopPropagation()
@@ -1114,7 +1063,7 @@ function SongCard({ song, onPlay, onLike, liked, isPlaying, onRightClick, onArti
         </div>
         {song.genre && <div className="song-genre">{song.genre}</div>}
       </div>
-      <div className="song-ctx-hint">Right-click for options</div>
+      {onRightClick && <button className="track-more" aria-label={'More options for '+song.title} onClick={e=>onRightClick(e,song)}>•••</button>}
     </div>
   )
 }
@@ -1153,132 +1102,6 @@ function AlbumCard({ album, onClick, onArtistClick, onSave, isSaved }) {
 }
 
 /* ─── HOME ─── */
-function HomeView({ history,
-  songs, albums, liked, onPlay, onLike, currentSong, isPlaying,
-  isPremium, onUpgrade, onRightClick, usage, onOpenAlbum, onArtistClick,
-  savedPlaylists, onSavePlaylist
-}) {
-  const recent = [...songs].slice(0, 6)
-  const popular = [...songs].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 6)
-  const allPopular = [...songs]
-    .filter(s => (s.plays || 0) >= 10)
-    .sort((a, b) => (b.plays || 0) - (a.plays || 0))
-    .slice(0, 50)
-
-  const topStreamedAlbum = {
-    id: 'top-streamed-album',
-    title: 'Most Streamed Songs',
-    artist: { username: 'Synith AI Charts' },
-    tracks: allPopular.map((s, i) => ({
-      id: `ts-${s.id}`,
-      songId: s.id,
-      song: s,
-      trackNo: i + 1
-    })),
-    coverPath: allPopular.find(song => song.coverPath)?.coverPath
-  }
-
-  return (
-    <>
-      <div className="welcome-banner fade-up">
-        <div>
-          <div className="welcome-title">
-            {isPremium
-              ? <>Welcome back, <span className="gold">Elite</span> member.</>
-              : <>What do you want to <span className="red">listen</span> today?</>
-            }
-          </div>
-          <div className="welcome-sub">
-            {isPremium
-              ? '👑 Voice DJ · Unlimited plays · Full navigation · Infinite skips · Shuffle & Loop'
-              : `${songs.length} ${songs.length === 1 ? 'song' : 'songs'} available · ${usage ? usage.playsRemaining : FREE_DAILY_LIMIT} plays remaining today`
-            }
-          </div>
-        </div>
-        <div style={{ fontSize: 48, opacity: 0.4 }}>{isPremium ? '👑' : '🎧'}</div>
-      </div>
-
-      {!isPremium && (
-        <div className="sub-upsell-banner fade-up-1">
-          <div>
-            <div className="sub-upsell-title">👑 Upgrade to Elite</div>
-            <div className="sub-upsell-desc">Unlimited plays · Full control · Voice DJ · Infinite skips · Shuffle & Loop · Elite glow UI</div>
-          </div>
-          <button className="btn btn-premium" onClick={onUpgrade}>See Plans →</button>
-        </div>
-      )}
-
-      {songs.length === 0 && albums.length === 0 ? (
-        <div className="card fade-up-1">
-          <div className="empty-state">
-            <div className="empty-icon">🎵</div>
-            <div className="empty-title">No releases yet</div>
-            <div className="empty-desc">Check back once artists upload music and admin approves it.</div>
-          </div>
-        </div>
-      ) : (
-        <>
-          {albums.length > 0 && (
-            <div className="fade-up-1" style={{ marginBottom: 32 }}>
-              <div className="section-header"><span className="section-title">💿 New Albums</span></div>
-              <div className="songs-grid">
-                {albums.slice(0, 6).map(a => (
-                  <AlbumCard key={a.id} album={a} onClick={() => onOpenAlbum(a)} onArtistClick={onArtistClick}
-                    onSave={() => onSavePlaylist(a.id, 'album')} isSaved={savedPlaylists.includes('album:' + a.id)} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="fade-up-1" style={{ marginBottom: 32 }}>
-            <div className="section-header"><span className="section-title">🏆 Top Charts</span></div>
-            <div className="songs-grid">
-              <AlbumCard
-                album={topStreamedAlbum}
-                onClick={() => onOpenAlbum(topStreamedAlbum)}
-              />
-            </div>
-          </div>
-
-          {history.length > 0 && (
-          <div className="fade-up-2">
-            <div className="section-header"><span className="section-title">Recently played</span></div>
-            <div className="songs-grid">
-              {history.map(id => songs.find(song => song.id === id)).filter(Boolean).slice(0, 6).map(s => (
-                <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying}
-                  onRightClick={onRightClick} onArtistClick={onArtistClick} />
-              ))}
-            </div>
-          </div>
-          )}
-          <div className="fade-up-2">
-            <div className="section-header"><span className="section-title">🔥 New Releases</span></div>
-            <div className="songs-grid">
-              {recent.map(s => (
-                <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying}
-                  onRightClick={onRightClick} onArtistClick={onArtistClick} />
-              ))}
-            </div>
-          </div>
-          <div className="fade-up-3">
-            <div className="section-header"><span className="section-title">📈 Most Played</span></div>
-            <div className="songs-grid">
-              {popular.map(s => (
-                <SongCard key={s.id} song={s} onPlay={onPlay} onLike={onLike}
-                  liked={liked.includes(s.id)} isPlaying={currentSong?.id === s.id && isPlaying}
-                  onRightClick={onRightClick} onArtistClick={onArtistClick} />
-              ))}
-            </div>
-          </div>
-        </>
-      )}
-    </>
-  )
-}
-
-/* ─── BROWSE ─── */
 function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, savedPlaylists, onSavePlaylist, currentSong, isPlaying, onRightClick, onOpenPlaylist, browseState, setBrowseState, onArtistClick }) {
   const { search, genre, type } = browseState
   const setSearch = (v) => setBrowseState(s => ({ ...s, search: v }))
@@ -1303,7 +1126,7 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, sav
 
   const filteredAlbums = (albums || []).filter(a =>
     (!search || a.title?.toLowerCase().includes(search.toLowerCase()) ||
-      (a.owner?.username || '').toLowerCase().includes(search.toLowerCase())) &&
+      (a.artist?.username || '').toLowerCase().includes(search.toLowerCase())) &&
     (!genre || a.genre === genre)
   )
 
@@ -1403,7 +1226,7 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, sav
                     </button>
                   </div>
                   <div className="browse-album-info">
-                    <div className="browse-album-title">{album.title}</div>
+                    <button className="browse-album-title">{album.title}</button>
                     <div className="browse-album-artist-row">
                       {artistAvatar ? (
                         <img src={artistAvatar} alt="" className="browse-album-artist-avatar" />
@@ -1493,9 +1316,9 @@ function BrowseView({ songs, publicPlaylists, albums, liked, onPlay, onLike, sav
 }
 
 /* ─── LIBRARY ─── */
-function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, savedPlaylists, onSavePlaylist, onOpenPlaylist, currentSong, isPlaying, onRightClick, onArtistClick, userPlaylists, onRefreshPlaylists, following }) {
+function LibraryView({ creatingNew, songs, liked, onPlay, onLike, publicPlaylists, albums, savedPlaylists, onSavePlaylist, onOpenPlaylist, currentSong, isPlaying, onRightClick, onArtistClick, userPlaylists, onRefreshPlaylists, following }) {
 
-  const [mode, setMode] = useState('list')
+  const [mode, setMode] = useState(creatingNew?'create':'list')
   const [newName, setNewName] = useState('')
   const [newDesc, setNewDesc] = useState('')
   const [newVis, setNewVis] = useState('private')
@@ -1585,7 +1408,7 @@ function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, sa
       fd.append('visibility', newVis)
       if (newCover) fd.append('cover', newCover)
 
-      const res = await fetch(`${BASE}/api/playlist`, {
+      const res = await listenerFetch(`${BASE}/api/playlist`, {
         method: 'POST',
         headers: authHdr(),
         body: fd,
@@ -1827,21 +1650,16 @@ function LibraryView({ songs, liked, onPlay, onLike, publicPlaylists, albums, sa
 /* ════════════════════════════════════════════════════════
    PLAYLIST VIEW
 ════════════════════════════════════════════════════════ */
-function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlaying, liked, onLike, onRightClick, savedPlaylists, onSavePlaylist, externalPlaylist, onClearExternal, onBack, user, onArtistClick, showNotif }) {
-  const [selected, setSelected] = useState(externalPlaylist)
+function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlaying, liked, onLike, onRightClick, savedPlaylists, onSavePlaylist, selected, onBack, user, onArtistClick, showNotif }) {
   const [showAddSongs, setShowAddSongs] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
 
-  useEffect(() => {
-    if (externalPlaylist) {
-      if (onClearExternal) onClearExternal()
-    }
-  }, [externalPlaylist, onClearExternal])
 
   async function deletePlaylist(pl) {
     if (!confirm(`Delete "${pl.name}"?`)) return
     try {
-      await fetch(`${BASE}/api/playlist/${pl.id}`, { method: 'DELETE', headers: authHdr() })
+      const response = await listenerFetch(`${BASE}/api/playlist/${pl.id}`, { method: 'DELETE', headers: authHdr() })
+      if (!response.ok) return showNotif('Could not delete playlist.', 'error')
       onRefresh()
       if (selected?.id === pl.id) {
         if (onBack) onBack()
@@ -1851,7 +1669,7 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
 
   async function removeSong(playlistId, songId) {
     try {
-      await fetch(`${BASE}/api/playlist/${playlistId}/songs/${songId}`, { method: 'DELETE', headers: authHdr() })
+      await listenerFetch(`${BASE}/api/playlist/${playlistId}/songs/${songId}`, { method: 'DELETE', headers: authHdr() })
       onRefresh()
     } catch (error) { console.warn('Operation failed', error.message) }
   }
@@ -1865,7 +1683,7 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
       fd.append('visibility', formData.visibility)
       if (formData.cover) fd.append('cover', formData.cover)
 
-      const res = await fetch(`${BASE}/api/playlist/${selected.id}`, {
+      const res = await listenerFetch(`${BASE}/api/playlist/${selected.id}`, {
         method: 'PUT',
         headers: authHdr(), // No Content-Type for FormData
         body: fd,
@@ -1885,8 +1703,8 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
 
   if (!selected) return null
 
-  const pl = playlist.find(p => p.id === selected.id) || selected
-  const isAlbum = !!pl.artistId || !!pl.artist
+  const isAlbum = Boolean(selected.artistId || selected.artist)
+  const pl = isAlbum ? selected : playlist.find(p => p.id === selected.id) || selected
   const isOwner = !isAlbum && playlist.some(p => p.id === pl.id)
   const tracks = (pl.tracks || []).sort((a, b) => (a.position || a.trackNo) - (b.position || b.trackNo))
   const trackSongs = tracks.map(t => {
@@ -1915,7 +1733,7 @@ function PlaylistView({ playlist, songs, onRefresh, onPlay, currentSong, isPlayi
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <button className="btn btn-ghost" style={{ padding: '7px 14px', fontSize: 12 }}
-          onClick={() => { setSelected(null); if (onBack) onBack() }}>← Back</button>
+          onClick={() => { if (onBack) onBack() }}>← Back</button>
       </div>
       <div style={{ display: 'flex', gap: 24, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div className="playlist-view-cover" style={{
@@ -2060,7 +1878,7 @@ function AddSongsBrowser({ songs, trackIds, playlistId, onClose, onAdded, onArti
   async function addSong(song) {
     setAdding(song.id); setErrors(p => ({ ...p, [song.id]: null }))
     try {
-      const res = await fetch(`${BASE}/api/playlist/${playlistId}/songs`, {
+      const res = await listenerFetch(`${BASE}/api/playlist/${playlistId}/songs`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ songId: song.id }),
@@ -2234,7 +2052,7 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
     try {
       const fd = new FormData()
       fd.append('avatar', file)
-      const res = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
+      const res = await listenerFetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
       const data = await res.json()
       if (res.ok) onProfileUpdate(data.user)
     } catch (error) { console.warn('Operation failed', error.message) }
@@ -2247,7 +2065,7 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
       const fd = new FormData()
       fd.append('username', username.trim())
       fd.append('bio', bio.trim())
-      const res = await fetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
+      const res = await listenerFetch(`${BASE}/api/auth/profile`, { method: 'PUT', headers: authHdr(), body: fd })
       const data = await res.json()
       if (res.ok) {
         setInfoMsg({ ok: true, text: 'Profile saved!' })
@@ -2281,7 +2099,7 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
     }
     setPwSaving(true)
     try {
-      const res = await fetch(`${BASE}/api/auth/change-password`, {
+      const res = await listenerFetch(`${BASE}/api/auth/change-password`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHdr() },
         body: JSON.stringify({ currentPassword: pwForm.current, newPassword: pwForm.next }),
@@ -2332,7 +2150,7 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
         <div className="profile-hero-info">
           <h1 className="profile-username">{user.username}</h1>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span className="badge badge-user">Verified Listener</span>
+            <span className="badge badge-user">Listener</span>
             {isPremium && <span className="badge badge-elite">👑 Elite</span>}
           </div>
           <p className="profile-email">{user.email}</p>
@@ -2439,7 +2257,7 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
             {[
               { label: 'Username', value: user.username },
               { label: 'Email', value: user.email },
-              { label: 'Account Type', value: 'Verified Listener' },
+              { label: 'Account Type', value: 'Listener' },
               { label: 'Plan', value: isPremium ? '👑 Elite' : 'Standard (Free)', gold: isPremium },
               { label: 'Member Since', value: memberSince ? memberSince.toLocaleDateString() : '—' },
             ].map(r => (
@@ -2524,21 +2342,21 @@ function ProfileView({ likedCount, user, followingCount, onLogout, isPremium, on
 /* ════════════════════════════════════════════════════════
    SUBSCRIPTION VIEW
 ════════════════════════════════════════════════════════ */
-function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
+function SubscriptionView({ manageBilling, isPremium, subEndsAt, onStatusChange }) {
   const [loading, setLoading] = useState(false)
   const [portalLoading, setPortalLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
 
   async function handleUpgrade() {
-    if (isPremium) return
+    if (isPremium || manageBilling || loading) return
     setLoading(true); setError('')
     try {
-      const res = await fetch(`${BASE}/api/stripe/create-checkout-session`, {
+      const res = await listenerFetch(`${BASE}/api/stripe/create-checkout-session`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...authHdr() },
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.message || 'Failed.'); return }
+      if (!res.ok) { if (data.manageBilling) await onStatusChange(); setError(data.message || 'Failed.'); return }
       window.location.href = data.url
     } catch { setError('Cannot connect to server.') }
     finally { setLoading(false) }
@@ -2547,7 +2365,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
   async function handlePortal() {
     setPortalLoading(true); setError('')
     try {
-      const res = await fetch(`${BASE}/api/stripe/portal`, {
+      const res = await listenerFetch(`${BASE}/api/stripe/portal`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', ...authHdr() },
       })
       const data = await res.json()
@@ -2642,9 +2460,9 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
             ))}
           </div>
           <div className="sub-card-cta">
-            {isPremium ? (
+            {isPremium || manageBilling ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div className="sub-active-badge">👑 Active — Elite Plan</div>
+                <div className="sub-active-badge">{isPremium ? 'Active — Elite plan' : 'Review your existing subscription'}</div>
                 {subEndsAt && (
                   <div className="sub-renews">
                     Current period ends {new Date(subEndsAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
@@ -2654,7 +2472,7 @@ function SubscriptionView({ isPremium, subEndsAt, onStatusChange }) {
                   {portalLoading ? 'Opening...' : 'Manage / Cancel Subscription'}
                 </BillingButton>
                 <button className="sub-manage-link"
-                  onClick={async () => { setRefreshing(true); await onStatusChange(); setRefreshing(false) }} disabled={refreshing}>
+                  onClick={async () => { setRefreshing(true); await onStatusChange(true); setRefreshing(false) }} disabled={refreshing}>
                   {refreshing ? 'Checking...' : '↻ Refresh Status'}
                 </button>
               </div>
@@ -2707,7 +2525,7 @@ function FullscreenPlayer({
   const animRef = useRef(null)
 
   useEffect(() => {
-    if (isPremium) return
+    if (isPremium || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
@@ -2839,7 +2657,7 @@ function FullscreenPlayer({
    PLAYER BAR — with Shuffle & Loop
 ════════════════════════════════════════════════════════ */
 function PlayerBar({
-  song, songs, playing, setPlaying, onChangeSong, onSkip, onClose, liked, onLike,
+  onIntro, onSilence, song, songs, playing, setPlaying, onChangeSong, onSkip, onClose, liked, onLike,
   isPremium, isShuffled, loopMode, onShuffleToggle, onLoopToggle,
   usage, onUpgrade, onArtistClick
 }) {
@@ -2850,6 +2668,7 @@ function PlayerBar({
   const [muted, setMuted] = useState(false)
   const [fullscreen, setFS] = useState(false)
 
+  const [failed,setFailed] = useState(null)
   const queue = songs
 
   const idx = queue.findIndex(s => s.id === song.id)
@@ -2857,7 +2676,12 @@ function PlayerBar({
   useEffect(() => {
     if (!audioRef.current || !song) return
     if (playing) {
-      audioRef.current.play().catch(() => setPlaying(false))
+      const audio = audioRef.current
+      let canceled = false
+      audio.play().catch(() => {
+        if (!canceled) { setFailed(song); setPlaying(false) }
+      })
+      return () => { canceled = true }
     } else {
       audioRef.current.pause()
     }
@@ -2873,13 +2697,14 @@ function PlayerBar({
       audioRef.current.play()
       return
     }
+    setPlaying(false)
     if (idx < queue.length - 1) {
       onChangeSong(queue[idx + 1])
     } else if (loopMode === 'all') {
       // Loop back to beginning of queue
       const nextSong = queue[0]
       if (nextSong.id === song.id) {
-        if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
+        if (audioRef.current) { audioRef.current.currentTime = 0; setPlaying(true); audioRef.current.play() }
       } else {
         onChangeSong(nextSong)
       }
@@ -2890,8 +2715,11 @@ function PlayerBar({
 
   function togglePlay() {
     if (!audioRef.current) return
-    if (playing) { audioRef.current.pause(); setPlaying(false) }
-    else { audioRef.current.play(); setPlaying(true) }
+    if (failed === song) {
+      setFailed(null)
+      audioRef.current.load()
+    }
+    setPlaying(!playing)
   }
 
   function handlePrev() {
@@ -2908,7 +2736,7 @@ function PlayerBar({
         if (prevSong.id === song.id) {
           if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
         } else {
-          onChangeSong(prevSong)
+          onChangeSong(prevSong, true)
         }
       }
     } else {
@@ -2930,7 +2758,7 @@ function PlayerBar({
         if (nextSong.id === song.id) {
           if (audioRef.current) { audioRef.current.currentTime = 0; audioRef.current.play() }
         } else {
-          onChangeSong(nextSong)
+          onChangeSong(nextSong, true)
         }
       }
     } else {
@@ -2938,24 +2766,14 @@ function PlayerBar({
     }
   }
 
-  const coverUrl = song.coverPath ? `${BASE}/uploads/covers/${song.coverPath}` : null
   const skipsOut = !isPremium && usage?.skipsRemaining === 0
 
+  const announced = useRef(null)
+  const [showQueue,setShowQueue] = useState(false)
   const loopTitle =
     loopMode === 'none' ? 'Loop: Off — click to enable'
       : loopMode === 'all' ? 'Loop: All — click for Loop One'
         : 'Loop: One — click to disable'
-
-  const eliteBadge = (
-    <span style={{
-      position: 'absolute', top: -4, right: -4,
-      width: 13, height: 13, borderRadius: '50%',
-      background: '#d4a017', color: '#000',
-      fontSize: 7, fontWeight: 800,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      lineHeight: 1, pointerEvents: 'none',
-    }}>★</span>
-  )
 
   return (
     <div className="player-bar-wrapper">
@@ -2969,6 +2787,7 @@ function PlayerBar({
           onClose={() => setFS(false)}
           liked={liked.includes(song.id)} onLike={onLike} isPremium={isPremium}
           onUpgrade={() => { setFS(false); onUpgrade() }}
+          onArtistClick={onArtistClick}
           idx={idx} total={queue.length} skipsOut={skipsOut}
           loopMode={loopMode}
         />
@@ -2979,114 +2798,71 @@ function PlayerBar({
         loop={loopMode === 'one'}
         onTimeUpdate={e => setCurrent(e.target.currentTime)}
         onLoadedMetadata={e => setDuration(e.target.duration)}
+        onPlaying={()=>{
+          if (announced.current !== song) {
+            announced.current = song
+            onIntro(song)
+          }
+        }}
+        onPause={onSilence}
         onEnded={handleEnded}
+        onError={() => { setFailed(song); setPlaying(false) }}
+        onLoadedData={() => setFailed(null)}
+        onEmptied={() => { setCurrent(0); setDuration(0) }}
       />
 
       {!fullscreen && (
-        <div className={`player-bar ${isPremium ? 'player-bar-premium' : ''}`}>
-          <div className="player-info">
-            <div className="player-cover player-cover-clickable" onClick={() => setFS(true)} title="Open full screen">
-              {coverUrl ? <img src={coverUrl} alt={song.title} /> : <div className="player-cover-fallback">♪</div>}
-              <div className="player-cover-expand">⛶</div>
+        <div className="player-bar">
+          <div className="deck-info">
+            <button className="deck-art" title="Open full screen" aria-label="Open now playing" onClick={()=>setFS(true)}>
+              <Cover item={song}/><Maximize2 size={18}/>
+            </button>
+            <div>
+              <button onClick={()=>setFS(true)}>{song.title}</button>
+              {failed===song ? <span role="alert">Playback failed</span> :
+                <button onClick={()=>onArtistClick(song.artist?.username)}>{song.artist?.username}</button>}
             </div>
-            <div style={{ minWidth: 0 }}>
-              <div className="player-title">{song.title}</div>
-              <div className="player-artist" onClick={() => onArtistClick && onArtistClick(song.artist?.username)} style={{ cursor: 'pointer' }}>
-                {song.artist?.username || '—'}
-              </div>
-            </div>
-            <button className={`player-like ${liked.includes(song.id) ? 'liked' : ''}`} onClick={() => onLike(song.id)}>
-              {liked.includes(song.id) ? '♥' : '♡'}
+            <button aria-label="Like current song" aria-pressed={liked.includes(song.id)} onClick={()=>onLike(song.id)}><Heart size={21}/></button>
+          </div>
+          <div className="deck-controls">
+            <button className="deck-mode" aria-label="Shuffle" aria-pressed={isShuffled} title={isPremium?'Shuffle':'Shuffle · Elite'} onClick={onShuffleToggle}><Shuffle size={20}/></button>
+            <button aria-label="Previous" disabled={(idx===0 && loopMode==='none')||skipsOut} onClick={handlePrev}><SkipBack fill="currentColor" size={21}/></button>
+            <button aria-label={failed===song?'Retry playback':playing?'Pause':'Play'} className="deck-play" onClick={togglePlay}>
+              {failed===song?<RotateCw/>:playing?<Pause fill="currentColor"/>:<Play fill="currentColor"/>}
+            </button>
+            <button aria-label="Next" disabled={(idx===queue.length-1 && loopMode==='none')||skipsOut} onClick={handleNext}><SkipForward fill="currentColor" size={21}/></button>
+            <button className="deck-mode" aria-label={isPremium?loopTitle:'Repeat · Elite'} aria-pressed={loopMode!=='none'} onClick={onLoopToggle}>
+              {loopMode==='one'?<Repeat1 size={20}/>:<Repeat size={20}/>}
             </button>
           </div>
-
-          <div className="player-controls">
-            {/* Shuffle */}
-            <button
-              className="player-btn"
-              onClick={onShuffleToggle}
-              title={isPremium
-                ? (isShuffled ? 'Shuffle: On — click to disable' : 'Shuffle: Off — click to enable')
-                : 'Shuffle — Elite only'}
-              style={{
-                position: 'relative', fontSize: 15,
-                color: isPremium ? (isShuffled ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
-                borderBottom: isPremium && isShuffled ? '2px solid #e74c3c' : '2px solid transparent',
-                borderRadius: 0,
-              }}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                <polyline points="16 3 21 3 21 8" />
-                <line x1="4" y1="20" x2="21" y2="3" />
-                <polyline points="21 16 21 21 16 21" />
-                <line x1="15" y1="15" x2="21" y2="21" />
-                <line x1="4" y1="4" x2="9" y2="9" />
-              </svg>
-              {!isPremium && eliteBadge}
+          <div className="deck-seek">
+            <span>{fmt(current)}</span>
+            <input aria-label="Playback position" aria-valuetext={fmt(current)+' of '+fmt(duration)} type="range"
+              min={0} max={duration || 1} step="0.1" value={current} disabled={!duration}
+              style={{'--progress':(duration ? current/duration*100:0)+'%'}}
+              onChange={e=>{audioRef.current.currentTime=Number(e.target.value)}}/>
+            <span>{fmt(duration)}</span>
+          </div>
+          <div className="deck-extras">
+            <button className="deck-lyrics" title="Lyrics" aria-label="Lyrics" onClick={()=>setFS(true)}><MicVocal size={19}/></button>
+            <button aria-label="Queue" title="Queue" aria-expanded={showQueue} onClick={()=>setShowQueue(!showQueue)}><ListMusic size={20}/></button>
+            <button className="deck-volume" aria-label={muted?'Unmute':'Mute'} onClick={()=>setMuted(!muted)}>
+              {muted||!volume?<VolumeX size={20}/>:<Volume2 size={20}/>}
             </button>
-
-            <button className="player-btn" onClick={handlePrev}
-              disabled={(idx === 0 && loopMode === 'none') || skipsOut}
-              title={skipsOut ? 'No skips remaining' : 'Previous'}>⏮</button>
-
-            <button className="player-btn player-play" onClick={togglePlay}>{playing ? '⏸' : '▶'}</button>
-
-            <button className="player-btn" onClick={handleNext}
-              disabled={(idx === queue.length - 1 && loopMode === 'none') || (skipsOut && !isPremium)}
-              title={skipsOut ? 'No skips remaining — upgrade to Elite' : 'Next'}>⏭</button>
-
-            {/* Loop */}
-            <button
-              className="player-btn"
-              onClick={onLoopToggle}
-              title={isPremium ? loopTitle : 'Loop — Elite only'}
-              style={{
-                position: 'relative', fontSize: 15,
-                color: isPremium ? (loopMode !== 'none' ? '#e74c3c' : 'rgba(255,255,255,0.35)') : 'rgba(255,255,255,0.18)',
-                borderBottom: isPremium && loopMode !== 'none' ? '2px solid #e74c3c' : '2px solid transparent',
-                borderRadius: 0,
-              }}
-            >
-              {loopMode === 'one' ? (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                  <path d="M17 2.1l4 4-4 4" />
-                  <path d="M3 12.2v-2a4 4 0 0 1 4-4h12.8M7 21.9l-4-4 4-4" />
-                  <path d="M21 11.8v2a4 4 0 0 1-4 4H4.2" />
-                  <text x="9" y="16" fill="currentColor" stroke="none" fontSize="10" fontWeight="bold" fontFamily="sans-serif">1</text>
-                </svg>
-              ) : (
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'block' }}>
-                  <polyline points="17 1 21 5 17 9" />
-                  <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-                  <polyline points="7 23 3 19 7 15" />
-                  <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-                </svg>
-              )}
-              {!isPremium && eliteBadge}
-            </button>
-
-            <div className="player-progress">
-              <span className="player-time">{fmt(current)}</span>
-              <input type="range" min={0} max={100}
-                value={duration ? (current / duration) * 100 : 0}
-                onChange={e => { if (audioRef.current) audioRef.current.currentTime = (e.target.value / 100) * duration }}
-                className="player-slider" />
-              <span className="player-time">{fmt(duration)}</span>
+            <input aria-label="Volume" type="range" min={0} max={1} step={0.01} value={muted?0:volume}
+              style={{'--progress':(muted?0:volume*100)+'%'}} onChange={e=>{setVolume(Number(e.target.value));setMuted(false)}}/>
+            <button className="deck-close" aria-label="Close player" onClick={onClose}><X size={18}/></button>
+          </div>
+          {showQueue && <div className="deck-queue">
+            <div>Queue <button aria-label="Close queue" onClick={()=>setShowQueue(false)}><X size={20}/></button></div>
+            <div className="compact-modes">
+              <button aria-label="Shuffle" aria-pressed={isShuffled} onClick={onShuffleToggle}><Shuffle size={20}/></button>
+              <button aria-label={loopTitle} aria-pressed={loopMode!=='none'} onClick={onLoopToggle}>{loopMode==='one'?<Repeat1/>:<Repeat/>}</button>
+              <button aria-label="Close player" onClick={onClose}>Stop</button>
             </div>
-          </div>
-
-          <div className="player-volume">
-            {isPremium && (
-              <span title="Voice DJ active" style={{ fontSize: 16, opacity: 0.7, cursor: 'default' }}>🎙</span>
-            )}
-            <button className="player-btn" onClick={() => setMuted(m => !m)}>
-              {muted || volume === 0 ? '🔇' : volume < 0.5 ? '🔉' : '🔊'}
-            </button>
-            <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
-              onChange={e => { setVolume(Number(e.target.value)); setMuted(false) }}
-              className="player-slider volume-slider" />
-            <button className="player-btn player-close" onClick={onClose} title="Close player">✕</button>
-          </div>
+            {queue.map((track,i)=><button key={track.id} aria-current={i===idx} disabled={skipsOut && i!==idx} onClick={()=>{onChangeSong(track,i!==idx);setShowQueue(false)}}>
+              <Cover item={track}/><span>{track.title}</span></button>)}
+          </div>}
         </div>
       )}
     </div>
@@ -3150,7 +2926,7 @@ function ArtistProfileView({
         <div style={{ flex: 1, minWidth: 300 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
             <span className="badge badge-artist">
-              {isApprovedArtist ? 'Verified Artist' : 'Verified Listener'}
+              {isApprovedArtist ? 'Verified Artist' : 'Listener'}
             </span>
           </div>
           <h1 style={{ fontSize: 56, margin: '0 0 12px 0', lineHeight: 1, fontFamily: 'var(--font-display)', letterSpacing: 1 }}>{artist.username}</h1>
@@ -3295,7 +3071,7 @@ function ForYouView({ isPremium, onUpgrade, liked, onPlay, onLike, currentSong, 
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`${BASE}/api/ai/for-you`, {
+      const res = await listenerFetch(`${BASE}/api/ai/for-you`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -3433,19 +3209,21 @@ const MOODS = [
   { id: 'OPM Vibes', emoji: '🇵🇭', title: 'OPM Vibes', desc: 'Heartfelt independent OPM pop and folk.' }
 ]
 
-function MoodView({ isPremium, onUpgrade, liked, onPlay, onLike, currentSong, isPlaying, onRightClick, onArtistClick }) {
+function MoodView({ prompt, isPremium, onUpgrade, liked, onPlay, onLike, currentSong, isPlaying, onRightClick, onArtistClick }) {
   const [selectedMood, setSelectedMood] = useState(null)
   const [loading, setLoading] = useState(false)
   const [local, setLocal] = useState(false)
   const [recs, setRecs] = useState([])
   const [error, setError] = useState('')
 
+  const latestMood = useRef(0)
   const fetchMoodQueue = async (mood) => {
+    const request = ++latestMood.current
     setSelectedMood(mood)
     setLoading(true)
     setError('')
     try {
-      const res = await fetch(`${BASE}/api/ai/mood-queue`, {
+      const res = await listenerFetch(`${BASE}/api/ai/mood-queue`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -3456,22 +3234,23 @@ function MoodView({ isPremium, onUpgrade, liked, onPlay, onLike, currentSong, is
         })
       })
 
-      if (res.ok) {
-        const data = await res.json()
-        setLocal(data.source === 'local')
-        setRecs(data.songs || [])
-      } else {
-        const data = await res.json().catch(() => ({}))
-        setError(data.message || 'Failed to generate mood queue.')
-      }
+      const data = await res.json()
+      if (request !== latestMood.current) return
+      if (!res.ok) throw new Error(data.message || 'Could not generate this queue.')
+      setLocal(data.source === 'local')
+      setRecs(data.songs || [])
     } catch (err) {
-      console.error(err)
-      setError('AI error')
+      if (request === latestMood.current) setError(err.message)
     } finally {
-      setLoading(false)
+      if (request === latestMood.current) setLoading(false)
     }
   }
 
+  const started = useRef(false)
+  const startRequest = useEffectEvent(() => { if (prompt && isPremium) fetchMoodQueue(prompt) })
+  useEffect(()=>{
+    if (!started.current) { started.current = true; startRequest() }
+  },[])
   if (!isPremium) {
     return (
       <PremiumGate
@@ -3492,7 +3271,7 @@ function MoodView({ isPremium, onUpgrade, liked, onPlay, onLike, currentSong, is
         {MOODS.map(m => {
           const isActive = selectedMood === m.id
           return (
-            <div
+            <button aria-pressed={isActive}
               key={m.id}
               className={`mood-badge-wrap ${isActive ? 'mood-badge-wrap-active' : ''}`}
               onClick={() => fetchMoodQueue(m.id)}
@@ -3501,12 +3280,12 @@ function MoodView({ isPremium, onUpgrade, liked, onPlay, onLike, currentSong, is
                 <span>{m.emoji}</span>
               </div>
               <div className="mood-badge-label">{m.title}</div>
-            </div>
+            </button>
           )
         })}
       </div>
 
-      {selectedMood && (
+      {MOODS.some(m=>m.id===selectedMood) && (
         <div className="mood-active-desc-wrap fade-up">
           <p className="mood-active-desc-text">
             “{MOODS.find(m => m.id === selectedMood)?.desc}”

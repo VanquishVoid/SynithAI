@@ -17,7 +17,7 @@ Keep the existing JWT secret and database URLs. Copy only missing variables from
 | Feature | Server variables | Without credentials |
 | --- | --- | --- |
 | Verification and resets | BREVO_API_KEY and BREVO_FROM_EMAIL, or SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM | Listeners and artists can register and sign in. Verification and password reset emails are unavailable. |
-| Paid plans | STRIPE_SECRET_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET | Billing controls are unavailable. Existing entitlements are preserved. |
+| Paid plans | STRIPE_SECRET_KEY, STRIPE_PRICE_ID, STRIPE_WEBHOOK_SECRET | Billing controls are unavailable. Elite access requires a premium status and an unexpired period end. |
 | Recommendations and descriptions | GEMINI_API_KEY | Eligible accounts get labeled catalog matches and local drafts. |
 | Optional Genius song link | GENIUS_ACCESS_TOKEN | Uploaded lyrics, lyrics.ovh and LRCLIB work without a Genius token. |
 
@@ -59,6 +59,16 @@ UPDATE users SET role = 'admin' WHERE email = 'moderator@example.org' AND is_ver
 ```
 
 Register an artist, complete the application, approve it as admin, then upload an MP3 and approve it from Song Reviews. Optional lyrics accept plain text or [mm:ss.xx] LRC lines. The player highlights lines with timestamps.
+
+### Listener dashboard
+
+Search across songs, artists, albums and personal playlists from Home. Discover contains Browse, For You and Mood. Library also offers playlist creation on small screens. The Queue button exposes mobile playback options. Select the cover to open Now Playing and lyrics.
+
+Voice DJ accepts a typed request or optional browser dictation. Dictation requires browser support and microphone permission and may use the browser's speech service. A request goes to the recommendation API only after submission. Spoken introductions start off. Elite listeners can turn them on or off with the Intros switch on Home or Voice DJ. The choice is saved per account in this browser. Dictation is separate and requires an explicit microphone action. Catalog matching remains available when Gemini is offline.
+
+Open the profile avatar and select Subscription & billing to manage an existing plan or refresh its status. Artist profiles with a linked subscription also offer billing management.
+
+Run `npm --prefix client run test:ui` for isolated listener browser tests. Install Playwright Chromium beforehand from `client` with `npx playwright install chromium`, or set `$env:PW_CHANNEL='msedge'` in PowerShell to use installed Edge. These tests start a separate Vite instance and simulate API responses.
 
 ### Elite lyrics
 

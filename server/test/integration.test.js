@@ -206,9 +206,12 @@ test('immediate sign-in does not pass an unverified address to Stripe',async()=>
     customer = body
     return true
   }).reply(200,{id:'cus_pending'})
+  billing.get('/v1/checkout/sessions').query(true).reply(200,{data:[]})
+  billing.get('/v1/subscriptions').query(true).reply(200,{data:[]})
   billing.post('/v1/checkout/sessions').reply(200,{url:'https://checkout.example.org'})
   await api('stripe/create-checkout-session',{},token)
   assert.equal(customer.name,account.username)
+  billing.done()
   assert.equal(customer.email,undefined)
 })
 
@@ -216,9 +219,17 @@ test('billing checks account ownership, reconciles paid and canceled plans and r
   const {token,user} = await register({...credentials,email:'billing@example.org',username:'billing'})
   const billing = nock('https://api.stripe.com')
   billing.post('/v1/customers').matchHeader('idempotency-key','synith-customer-'+user.id)
-    .twice().delay(75).reply(200,{id:'cus_1'})
-  billing.post('/v1/checkout/sessions').twice().reply(200,{url:'https://checkout.example.org'})
-  await Promise.all([1,2].map(() => api('stripe/create-checkout-session',{},token)))
+    .delay(75).reply(200,{id:'cus_1'})
+  billing.get('/v1/checkout/sessions').query(true).reply(200,{data:[]})
+  billing.get('/v1/subscriptions').query(true).reply(200,{data:[]})
+  billing.post('/v1/checkout/sessions').reply(200,{url:'https://checkout.example.org'})
+  billing.get('/v1/checkout/sessions').query({customer:'cus_1',status:'open',limit:'100'}).reply(200,{
+    data:[{id:'cs_1',mode:'subscription',metadata:{userId:String(user.id),priceId:'price_local'},url:'https://checkout.example.org'}]
+  })
+  billing.get('/v1/subscriptions').query(true).reply(200,{data:[]})
+  const attempts = await Promise.all([1,2].map(() => api('stripe/create-checkout-session',{},token)))
+  assert.deepEqual(attempts.map(s => s.url),['https://checkout.example.org','https://checkout.example.org'])
+  billing.done()
   function session(customer) {
     nock('https://api.stripe.com').get('/v1/checkout/sessions/cs_1').query(true).reply(200,{
       mode:'subscription',payment_status:'paid',status:'complete',customer,subscription,metadata:{userId:String(user.id)}
@@ -294,7 +305,12 @@ test('moderation publishes an uploaded track, public catalog, library, playlist 
   const stats = await api('songs/my-usage',undefined,token)
   assert.equal(stats.skipsRemaining,6)
   assert.equal(stats.playsRemaining,1)
+  await api('songs/999999/play',{skip:true},token,404)
+  assert.equal((await api('songs/my-usage',undefined,token)).skipsUsed,0)
   for(let i=0;i<6;i++) await api(play+'/skip',{},token)
+  const blocked = await api(play+'/play',{skip:true},token,403)
+  assert.equal(blocked.code,'SKIP_LIMIT')
+  assert.equal((await api('songs/my-usage',undefined,token)).playsRemaining,1)
   await api(play+'/skip',{},token,403)
   const {album} = await api('albums',{title:'First'},artist.token,201)
   const albumPath = 'albums/'+album.id
@@ -331,7 +347,7 @@ test('moderation publishes an uploaded track, public catalog, library, playlist 
   assert.equal(partial.status,206)
   assert.equal(await partial.text(),'ID3')
   await api('ai/for-you',{},token,403)
-  await db.User.update({subscriptionStatus:'premium'},{where:{id:artist.user.id}})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(Date.now()+86400000)},{where:{id:artist.user.id}})
   const lyrics = await api('songs/lyrics?songId='+song.id,undefined,artist.token)
   assert.equal(lyrics.lyrics,'[00:03.00]First line')
   const external = 'songs/lyrics?artist=Studio&title=Demo'
@@ -468,7 +484,7 @@ test('catalog recovery is repeatable and preserves each uploaded file and album 
 
 test('Elite lyrics use the approved track even when the player omits artist metadata',async()=>{
   const {token,user} = await register({...credentials,email:'elite-lyrics@example.org',username:'Lyrics'})
-  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(Date.now()+86400000)},{where:{id:user.id}})
   const song = await db.Song.create({title:'Roommates (Music Video)',artistId:user.id,status:'approved',filePath:'lyrics-test.mp3',duration:210})
   const route = 'songs/lyrics?songId='+song.id
   const lookup = () => nock('https://lrclib.net').get('/api/search').query({artist_name:'Lyrics',track_name:'Roommates'})
@@ -495,7 +511,7 @@ test('Elite lyrics use the approved track even when the player omits artist meta
 
 test('Elite timing corrections are scoped to the imported recording',async t=>{
   const {token,user} = await register({...credentials,email:'timed-edits@example.org',username:'Radiohead'})
-  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(Date.now()+86400000)},{where:{id:user.id}})
   const song = await db.Song.create({title:'Just',artistId:user.id,status:'approved',filePath:'1778468862120-344933.mp3',duration:245})
   t.after(async()=>{nock.cleanAll(); await song.destroy()})
   const route = 'songs/lyrics?songId='+song.id
@@ -541,7 +557,7 @@ test('Elite timing corrections are scoped to the imported recording',async t=>{
 
 test('Elite receives a matched Genius link only when both lyrics providers miss',async t=>{
   const {token,user} = await register({...credentials,email:'genius@example.org',username:'Studio'})
-  await db.User.update({subscriptionStatus:'premium'},{where:{id:user.id}})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(Date.now()+86400000)},{where:{id:user.id}})
   const song = await db.Song.create({title:'Demo',artistId:user.id,status:'approved',filePath:'genius-test.mp3',duration:180})
   t.after(async()=>{nock.cleanAll(); await song.destroy()})
   const route = 'songs/lyrics?songId='+song.id
@@ -794,4 +810,69 @@ test('cloud uploads are available without local disk and a failed replacement le
     delete app.locals.synithStorage
     nock.cleanAll()
   }
+})
+
+test('expired Elite access falls back to Standard for status, usage, AI and lyrics',async()=>{
+  const {token,user} = await register({...credentials,email:'expired@example.org',username:'expired'})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(1000),stripeCustomerId:'cus_expired',stripeSubscriptionId:'sub_expired'},{where:{id:user.id}})
+  const status = await api('stripe/status',undefined,token)
+  assert.equal(status.status,'free')
+  assert.equal(status.manageBilling,true)
+  assert.equal((await api('songs/my-usage',undefined,token)).isPremium,false)
+  await api('songs/lyrics?songId=1',undefined,token,403)
+  await api('ai/mood-queue',{mood:'Focus'},token,403)
+})
+
+test('recoverable subscription blocks a second Checkout and retains portal access',async()=>{
+  const {user,token}=await register({...credentials,email:'due@example.org',username:'due'})
+  await db.User.update({stripeCustomerId:'cus_due',stripeSubscriptionId:'sub_due'},{where:{id:user.id}})
+  const provider=nock('https://api.stripe.com')
+  provider.get('/v1/subscriptions/sub_due').reply(200,{...subscription,customer:'cus_due',id:'sub_due',status:'past_due'})
+  provider.post('/v1/billing_portal/sessions').reply(200,{url:'https://portal.example.org'})
+  const response=await api('stripe/create-checkout-session',{},token,409)
+  assert.equal(response.manageBilling,true)
+  assert.equal((await api('stripe/portal',{},token)).url,'https://portal.example.org')
+  provider.done()
+})
+
+test('pending Checkout survives an ambiguous provider response and reuses only the correct price',async()=>{
+  const {user,token}=await register({...credentials,email:'timeout@example.org',username:'timeout'})
+  const provider=nock('https://api.stripe.com')
+  provider.post('/v1/customers').reply(200,{id:'cus_retry'})
+  provider.get('/v1/checkout/sessions').query(true).reply(200,{data:[]})
+  provider.get('/v1/subscriptions').query(true).twice().reply(200,{data:[]})
+  provider.post('/v1/checkout/sessions').reply(504,{error:{message:'Timed out'}})
+  await api('stripe/create-checkout-session',{},token,500)
+  const pending={mode:'subscription',metadata:{userId:String(user.id),priceId:'price_local'},url:'https://checkout.example.org/retry'}
+  provider.get('/v1/checkout/sessions').query(true).reply(200,{data:[pending]})
+  assert.equal((await api('stripe/create-checkout-session',{},token)).url,pending.url)
+  provider.get('/v1/checkout/sessions').query(true).reply(200,{data:[{...pending,metadata:{userId:String(user.id),priceId:'price_old'}}]})
+  provider.get('/v1/subscriptions').query(true).reply(200,{data:[]})
+  await api('stripe/create-checkout-session',{},token,409)
+  provider.done()
+})
+test('recoverable billing refresh handles missed renewal and cancellation events',async()=>{
+  const {user,token}=await register({...credentials,email:'refresh@example.org',username:'refresh'})
+  await db.User.update({stripeCustomerId:'cus_refresh',stripeSubscriptionId:'sub_refresh',subscriptionStatus:'premium',subscriptionEndsAt:new Date(1000)},{where:{id:user.id}})
+  const provider=nock('https://api.stripe.com')
+  const sub={...subscription,customer:'cus_refresh',id:'sub_refresh'}
+  provider.get('/v1/subscriptions/sub_refresh').reply(200,sub)
+  assert.equal((await api('stripe/refresh',{},token)).status,'premium')
+  provider.get('/v1/subscriptions/sub_refresh').reply(200,{...sub,status:'canceled'})
+  const ended=await api('stripe/refresh',{},token)
+  assert.equal(ended.status,'free')
+  assert.equal(ended.manageBilling,false)
+  provider.done()
+})
+
+test('Voice DJ limits typed or dictated requests and matches the catalog offline',async()=>{
+  const {user,token}=await register({...credentials,email:'voice@example.org',username:'requester'})
+  await db.User.update({subscriptionStatus:'premium',subscriptionEndsAt:new Date(Date.now()+86400000)},{where:{id:user.id}})
+  await api('ai/mood-queue',{mood:'a'.repeat(161)},token,400)
+  const target=await db.Song.create({title:'Saffron',genre:'OPM',artistId:user.id,status:'approved',filePath:'demo.mp3'})
+  await db.Song.create({title:'Cloudy',genre:'Blues',artistId:user.id,plays:10,status:'approved',filePath:'sample.mp3'})
+  nock('https://generativelanguage.googleapis.com').post(/generateContent/).query(true).reply(503,{})
+  const result=await api('ai/mood-queue',{mood:'play some saffron'},token)
+  assert.equal(result.source,'local')
+  assert.equal(result.songs[0].id,target.id)
 })
