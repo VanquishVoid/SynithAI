@@ -164,16 +164,20 @@ nav.landing-nav--scrolled {
 }
 
 .logo {
-  font-family: 'Bebas Neue', sans-serif;
-  font-size: 28px;
-  letter-spacing: 3px;
-  background: linear-gradient(90deg, #ff4444, #ff9999);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24em;
+  color: #fff;
+  font: 700 clamp(22px, 2vw, 30px)/1 Arial, sans-serif;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
   text-decoration: none;
   animation: fadeDown 0.8s ease both;
+}
+
+.logo img {
+  width: 1.4em;
+  height: 1.4em;
 }
 
 .nav-links {

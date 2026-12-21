@@ -5,7 +5,10 @@ export default function Navbar() {
   const location = useLocation()
   return (
     <nav className="landing-nav">
-      <span className="logo" onClick={() => navigate('/')}>Synith AI</span>
+      <Link className="logo" to="/">
+        <img src="/synith-mark.svg" width="44" height="44" alt="" />
+        Synith AI
+      </Link>
       <ul className="nav-links">
         <li>
           <Link

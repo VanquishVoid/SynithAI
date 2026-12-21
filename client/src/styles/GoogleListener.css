@@ -1,0 +1,68 @@
+.orbit-login:has(.google-option) { padding-block: 3.5svh; }
+.orbit-login:has(.google-option) .orbit-roles { margin-bottom: 1em; }
+.orbit-login .google-open {
+  width: 100%;
+  padding: .8em;
+  min-height: 46px;
+  border: 1px solid #ffffff52;
+  border-radius: 99px;
+  background: #191719;
+  transition: background .25s, border-color .25s;
+}
+.orbit-login .google-open:hover { background: #2b181b; border-color: #ec5858; }
+.google-divider {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  color: #b8aeb1;
+  font-size: .82em;
+  margin: 1.2em 0;
+}
+.google-divider::before, .google-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #ffffff26;
+}
+.google-dialog {
+  margin: auto;
+  text-align: center;
+  width: min(92vw, 460px);
+  padding: 32px clamp(20px, 4vw, 40px);
+  border: 1px solid #ff969637;
+  border-radius: 26px;
+  background: radial-gradient(ellipse at top, #550d18 0%, transparent 55%), #100d10;
+  color: #fff8f5;
+  box-shadow: 0 32px 110px #000b;
+  font: 16px/1.45 Arial, sans-serif;
+}
+.google-dialog::backdrop { background: #060205b8; backdrop-filter: blur(12px); }
+.google-dialog h2 { font: 400 2.35em/1.08 'Times New Roman', serif; letter-spacing: -.055em; }
+.google-dialog p { margin: 1em auto; color: #e4d7dc; font-size: .96em; }
+.google-dialog button.google-close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; }
+.google-aura {
+  margin: 8px auto 24px;
+  width: 73px;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #fa4753;
+  background: #17070a;
+  box-shadow: 0 0 35px #ff102f6b, inset 0 0 15px #ff232850;
+}
+.google-aura img { width: 56%; }
+.google-privacy { display: flex; align-items: center; justify-content: center; gap: .5em; font-size: .85em; color: #ffc0bd; margin: 1.2em 0; }
+.google-dialog button.google-cancel { font-size: .9em; color: #ddd0d4; margin-top: 18px; text-decoration: underline; text-underline-offset: 4px; }
+.google-target:not([hidden]) { display: grid; justify-items: center; }
+.google-dialog .orbit-submit { margin-top: 1em; }
+.google-dialog label { text-align: left; }
+@media (max-width: 760px) {
+  .orbit-login:has(.google-option) { padding-block: clamp(126px,20svh,220px) 42px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .google-dialog[open] { animation: google-enter .42s cubic-bezier(.2,.8,.2,1) both; }
+  .google-aura { animation: google-breathe 2.8s ease-in-out infinite alternate; }
+}
+@keyframes google-enter { from { opacity: 0; transform: translateY(16px) scale(.96); } }
+@keyframes google-breathe { to { box-shadow: 0 0 52px #ff243491, inset 0 0 23px #ff232875; } }

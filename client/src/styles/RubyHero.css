@@ -1,0 +1,145 @@
+.ruby-page {
+  background: #080608;
+  color: #fffaf8;
+  font: 400 clamp(15px, 1.24vw, 22px)/1.2 Arial, sans-serif;
+  letter-spacing: -.035em;
+  min-height: 132svh;
+}
+
+.ruby-hero {
+  background:
+    radial-gradient(ellipse 65% 42% at 50% 66%, #52041166, transparent),
+    radial-gradient(ellipse 60% 55% at 12% 0%, #39080e77, transparent),
+    radial-gradient(ellipse 42% 49% at 96% 48%, #3f040b66, transparent),
+    #080608;
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  height: 100svh;
+  min-height: 560px;
+  padding-bottom: 4.3svh;
+  overflow: hidden;
+}
+
+.ruby-page a { color: inherit; text-decoration: none; }
+.ruby-nav, .ruby-account, .ruby-links, .ruby-brand, .ruby-start, .ruby-moods {
+  display: flex;
+  align-items: center;
+}
+.ruby-nav {
+  justify-content: space-between;
+  padding: 1.4svh 3.2vw;
+}
+.ruby-brand {
+  font-size: clamp(22px, 2vw, 38px);
+  font-weight: 700;
+  letter-spacing: -.055em;
+  gap: .24em;
+}
+.ruby-brand img { width: 1.4em; }
+.ruby-links { gap: 3.8vw; }
+.ruby-account { gap: 2.6vw; }
+.ruby-account a:last-child {
+  border: 1px solid;
+  padding: .33em 1em;
+  border-radius: .46em;
+}
+.ruby-nav a { transition: color .2s; }
+.ruby-nav a:hover { color: #ff6969; }
+.ruby-hero header {
+  text-align: center;
+  margin-top: 2.3svh;
+  pointer-events: none;
+}
+.ruby-hero h1 {
+  font: 400 min(11.2vw, 17.5svh)/.96 'Times New Roman', serif;
+  letter-spacing: -.061em;
+}
+.ruby-hero h1 em { font-weight: 400; letter-spacing: -.064em; }
+.ruby-hero p {
+  color: #e3ced0;
+  margin: 1.3svh auto 0;
+  font-size: clamp(18px, 1.83vw, 34px);
+  letter-spacing: -.04em;
+}
+.ruby-stage { position: relative; min-height: 0; }
+.ruby-stage canvas {
+  position: absolute;
+  transition: filter .8s;
+  pointer-events: none;
+  mask-image: linear-gradient(transparent 6%, #000 16%, #000 84%, transparent 94%);
+  inset: -20% 0;
+  width: 100%;
+  height: 140%;
+}
+.ruby-page .ruby-start {
+  position: absolute;
+  left: 50%;
+  top: 43%;
+  translate: -50% -50%;
+  white-space: nowrap;
+  color: #1b0508;
+  background: #fff9f7;
+  font-weight: 600;
+  box-shadow: 0 0 28px #ff244344, 0 6px 20px #16000399;
+  font-size: clamp(16px, 1.55vw, 30px);
+  gap: .58em;
+  letter-spacing: -.035em;
+  padding: .61em 1.32em;
+  border-radius: 99px;
+  transition: background .25s, scale .35s;
+}
+.ruby-start svg { width: .87em; height: .94em; }
+.ruby-start:hover { scale: 1.055; background: #ffd9d7; }
+.ruby-moods {
+  margin: 0 5.5vw;
+  justify-content: space-between;
+  border-bottom: 1px solid #ffffff42;
+}
+.ruby-moods button {
+  position: relative;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: clamp(18px, 1.8vw, 34px);
+  letter-spacing: -.045em;
+  padding: .3em 0 .65em;
+}
+.ruby-moods span { margin-right: .34em; font-weight: 300; color: #b59fa2; }
+.ruby-moods button::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: .55em;
+  aspect-ratio: 1;
+  background: #ff454b;
+  box-shadow: 0 0 9px #ff2020, 0 0 25px #ff1414;
+  border-radius: 50%;
+  translate: -50% 50%;
+  scale: 0;
+  transition: scale .38s cubic-bezier(.2,1.8,.4,1);
+}
+.ruby-moods button[aria-pressed=true] span { color: #ff6669; }
+.ruby-moods button:hover::after { scale: .55; }
+.ruby-moods button[aria-pressed=true]::after { scale: 1; }
+@media (max-width: 760px) {
+  .ruby-nav { flex-wrap: wrap; padding: 16px 5vw; row-gap: 18px; }
+  .ruby-links { order: 3; justify-content: center; width: 100%; gap: 9vw; }
+  .ruby-account { gap: 4vw; }
+  .ruby-account a:last-child { padding: .48em .8em; }
+  .ruby-hero header { margin-top: 2svh; }
+  .ruby-hero h1 { font-size: min(21vw, 11svh); line-height: .88; }
+  .ruby-hero h1 em { display: block; }
+  .ruby-hero p { max-width: 17em; text-wrap: balance; padding: 0 10px; }
+  .ruby-moods button { font-size: clamp(14px, 4.2vw, 21px); }
+  .ruby-moods span { display: block; margin: 0 0 .25em; font-size: .76em; }
+  .ruby-page .ruby-start { font-size: 14px; padding: .72em 1em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ruby-page { min-height: 100svh; }
+  .ruby-page * { transition: none !important; }
+}

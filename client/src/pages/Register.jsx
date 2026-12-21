@@ -1,181 +1,69 @@
 import { BASE } from '../config'
 import { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
-import '../styles/Auth.css'
+import { useSearchParams, Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
+import { AccountRoles, PasswordPair } from './AccountFields'
 
 export default function Register() {
-  const navigate = useNavigate()
-  const [form, setForm] = useState({ username: '', email: '', password: '', confirmPassword: '' })
-  const [isArtist, setIsArtist] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const artist = params.get('role') === 'artist'
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [showWelcome, setShowWelcome] = useState(false)
+  const [created, setCreated] = useState(false)
+  const login = artist ? '/login?role=artist' : '/login'
 
   async function handleSubmit(e) {
     e.preventDefault()
-    setError('')
-    if (form.password !== form.confirmPassword) {
-      setError('Passwords do not match.'); return
-    }
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters.'); return
-    }
+    if (password !== confirm) return setError('Passwords do not match.')
+    const fields = new FormData(e.currentTarget)
+    const username = fields.get('username').trim()
+    if (!username) return setError('Enter a username.')
     setLoading(true)
     try {
-      const res = await fetch(`${BASE}/api/auth/register`, {
+      const res = await fetch(BASE + '/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: form.username,
-          email: form.email,
-          password: form.password,
-          role: isArtist ? 'artist' : 'user'
-        })
+        body: JSON.stringify({ username, email: fields.get('email').trim(), password, role: artist ? 'artist' : 'user' })
       })
       const data = await res.json()
-      if (!res.ok) { setError(data.message || 'Registration failed.'); setLoading(false); return }
-
-      setShowWelcome(true)
+      if (!res.ok) return setError(data.message || 'Registration failed.')
+      setCreated(true)
+      setPassword('')
+      setConfirm('')
     } catch {
-      setError('Cannot connect to server. Make sure the backend is running.')
+      setError('Cannot connect to the server. Please try again.')
     } finally { setLoading(false) }
   }
 
   return (
-    <div className="auth-root">
-      <div className="auth-bg">
-        <div className="auth-orb orb1"></div>
-        <div className="auth-orb orb2"></div>
-        <div className="auth-orb orb3"></div>
-        {[...Array(6)].map((_, i) => (
-          <div key={i} className={`auth-note note-${i}`}>♫</div>
-        ))}
-      </div>
-
-      <div className="auth-card">
-        <Link to="/" className="auth-logo">
-          <div className="logo-dot"></div>
-          Synith <span>AI</span>
-        </Link>
-
-        <h1 className="auth-title">Create Account</h1>
-        <p className="auth-subtitle">Join and start listening today</p>
-
-        {/* ── Role Toggle ── */}
-        <div className="role-toggle-wrap">
-          <button
-            type="button"
-            className={`role-toggle-btn ${!isArtist ? 'active' : ''}`}
-            onClick={() => setIsArtist(false)}
-          >
-            🎧 Listener
-          </button>
-          <button
-            type="button"
-            className={`role-toggle-btn ${isArtist ? 'active' : ''}`}
-            onClick={() => setIsArtist(true)}
-          >
-            🎤 Artist
-          </button>
-        </div>
-
-        {/* Artist info hint */}
-        {isArtist && (
-          <div className="artist-hint">
-            After registering, you'll fill out a short artist application form for admin review.
-          </div>
-        )}
-
-        <form className="auth-form" onSubmit={handleSubmit}>
-          <div className="field-group">
-            <label>Username</label>
-            <div className="input-wrap">
-              <span className="input-icon">👤</span>
-              <input
-                placeholder="yourname"
-                value={form.username}
-                onChange={e => setForm(p => ({ ...p, username: e.target.value }))}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="field-group">
-            <label>Email Address</label>
-            <div className="input-wrap">
-              <span className="input-icon">✉️</span>
-              <input
-                type="email"
-                placeholder="you@email.com"
-                value={form.email}
-                onChange={e => setForm(p => ({ ...p, email: e.target.value }))}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="field-group">
-            <label>Password</label>
-            <div className="input-wrap">
-              <span className="input-icon">🔒</span>
-              <input
-                type="password"
-                placeholder="Min. 6 characters"
-                value={form.password}
-                onChange={e => setForm(p => ({ ...p, password: e.target.value }))}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="field-group">
-            <label>Confirm Password</label>
-            <div className="input-wrap">
-              <span className="input-icon">🛡️</span>
-              <input
-                type="password"
-                placeholder="Repeat password"
-                value={form.confirmPassword}
-                onChange={e => setForm(p => ({ ...p, confirmPassword: e.target.value }))}
-                required
-              />
-            </div>
-          </div>
-
-          {error && <div className="auth-error">{error}</div>}
-
-          <button className="auth-btn" type="submit" disabled={loading}>
-            {loading
-              ? <span className="btn-spinner"></span>
-              : isArtist ? '🎤 Register & Apply as Artist' : 'Create Account'
-            }
-          </button>
-        </form>
-
-        <p className="auth-switch">
-          Already have an account? <Link to="/login">Sign in</Link>
-        </p>
-      </div>
-
-      {/* ── Welcome Overlay ── */}
-      {showWelcome && (
-        <div className="welcome-overlay">
-          <div className="welcome-content">
-            <div className="welcome-icon">✓</div>
-            <h2 className="welcome-title">Account Created</h2>
-            <p className="welcome-text">
-              You can sign in now with your email and password.
-              Email verification is optional.
-            </p>
-            <button
-              className="welcome-btn"
-              onClick={() => navigate('/login')}
-            >
-              Sign In
+    <section className="orbit-login orbit-register" aria-labelledby="join-title">
+      <div className="orbit-content">
+        <div className="orbit-kicker">Registration</div>
+        {created ? <>
+          <h1 id="join-title">You’re <em>in.</em></h1>
+          <p role="status">{artist ? 'Sign in to complete your artist application.' : 'Your account is ready. Sign in to start listening.'}</p>
+          <Link className="orbit-submit" to={artist ? login + '&apply=1' : login}>Sign in <ArrowRight /></Link>
+        </> : <>
+          <h1 id="join-title">Join <em>Synith.</em></h1>
+          <AccountRoles artist={artist} disabled={loading}
+            onChange={value => setParams(value ? { role: 'artist' } : {}, { replace: true })} />
+          {artist && <small>After signing in, submit your artist application for review.</small>}
+          <form onSubmit={handleSubmit} onInput={() => setError('')}>
+            <label htmlFor="username">Username</label>
+            <input id="username" name="username" autoComplete="username" placeholder="Your username" required />
+            <label htmlFor="email">Email address</label>
+            <input id="email" name="email" type="email" autoComplete="email" placeholder="you@email.com" required />
+            <PasswordPair password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
+            {error && <p role="alert">{error}</p>}
+            <button className="orbit-submit" disabled={loading || Boolean(confirm && password !== confirm)}>
+              {loading ? 'Creating account…' : 'Create account'} <ArrowRight size={22} />
             </button>
-          </div>
-        </div>
-      )}
-    </div>
+          </form>
+          <footer>Already have an account? <Link to={login}>Sign in</Link></footer>
+        </>}
+      </div>
+    </section>
   )
 }

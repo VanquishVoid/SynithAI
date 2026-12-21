@@ -83,10 +83,10 @@ export default function App() {
 
         {/* ── Public (redirect if logged in) ── */}
         <Route path="/"         element={<PublicRoute><LandingPage /></PublicRoute>} />
-        <Route path="/login"    element={<PublicRoute><Login /></PublicRoute>} />
-        <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
-        <Route path="/forgot-password" element={<PublicRoute><ForgotPassword /></PublicRoute>} />
-        <Route path="/reset-password/:token" element={<PublicRoute><ResetPassword /></PublicRoute>} />
+        <Route path="/login"    element={<PublicRoute><LandingPage scene="login"><Login /></LandingPage></PublicRoute>} />
+        <Route path="/register" element={<PublicRoute><LandingPage scene="register"><Register /></LandingPage></PublicRoute>} />
+        <Route path="/forgot-password" element={<PublicRoute><LandingPage scene="halo"><ForgotPassword /></LandingPage></PublicRoute>} />
+        <Route path="/reset-password/:token" element={<PublicRoute><LandingPage scene="halo"><ResetPassword /></LandingPage></PublicRoute>} />
 
         {/* Verification links also work for users who have already signed in. */}
         <Route path="/verify-email/:token" element={<VerifyEmail />} />

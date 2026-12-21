@@ -1,13 +1,19 @@
+import { lazy, Suspense } from 'react'
 import useServices from '../useServices'
 import { BASE } from '../config'
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import "../styles/Auth.css";
+import { ArrowRight, Eye, EyeOff } from 'lucide-react'
+import { AccountRoles } from './AccountFields'
+
+const GoogleListener = lazy(() => import('./GoogleListener'))
 
 export default function Login() {
   const { services } = useServices()
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [artist, setArtist] = useState(searchParams.get('role') === 'artist')
+  const [visible, setVisible] = useState(false)
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! You can sign in now." : "");
@@ -40,8 +46,27 @@ export default function Login() {
     }
   }
 
+  const finishLogin = useCallback((data) => {
+    // Save token + user info to localStorage
+    localStorage.setItem("token", data.token);
+    localStorage.setItem("user", JSON.stringify(data.user));
+    localStorage.setItem("role", data.user.role);
+
+    // Redirect based on role
+    const role = data.user.role;
+
+    if (role === "admin") {
+      navigate("/admin");
+    } else if (role === "artist") {
+      navigate(artist && searchParams.get('apply') === '1' ? '/artist/apply' : '/artist');
+    } else {
+      navigate("/home");
+    }
+  }, [artist, navigate, searchParams])
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setError("");
     setSuccess("");
     setLoading(true);
     try {
@@ -55,102 +80,53 @@ export default function Login() {
         throw new Error(data.message || "Login failed.");
       }
 
-      // Save token + user info to localStorage
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      localStorage.setItem("role", data.user.role);
-
-      // Redirect based on role
-      const role = data.user.role;
-
-      if (role === "admin") {
-        navigate("/admin");
-      } else if (role === "artist") {
-        navigate("/artist");
-      } else {
-        navigate("/home");
-      }
-
+      finishLogin(data)
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   };
+
   return (
-    <div className="auth-root">
-      <div className="auth-bg">
-        <div className="auth-orb orb1" />
-        <div className="auth-orb orb2" />
-        <div className="auth-orb orb3" />
-        {["♪", "♫", "♩", "♬", "♭", "♮"].map((note, i) => (
-          <span key={i} className={`auth-note note-${i}`}>{note}</span>
-        ))}
-      </div>
-
-      <div className="auth-card">
-        <Link to="/" className="auth-logo">
-          <span className="logo-dot" />
-          Synith <span>AI</span>
-        </Link>
-
-        <h1 className="auth-title">Welcome Back</h1>
-        <p className="auth-subtitle">Sign in to continue listening</p>
-
-        {success && <div role="status" className="auth-success">{success}</div>}
-
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="field-group">
-            <label>Email Address</label>
-            <div className="input-wrap">
-              <span className="input-icon">✉</span>
-              <input
-                type="email"
-                name="email"
-                placeholder="you@email.com"
-                value={formData.email}
-                onChange={handleChange}
-                required
-              />
-            </div>
+    <section className="orbit-login" aria-labelledby="orbit-title">
+      <div className="orbit-content">
+        <h1 id="orbit-title">Welcome <em>back.</em></h1>
+        <p aria-live="polite">{artist ? 'Sign in to manage your music' : 'Sign in to continue listening'}</p>
+        <AccountRoles artist={artist} onChange={setArtist} disabled={loading} />
+        {!artist && <Suspense fallback={null}><GoogleListener disabled={loading} onSession={finishLogin} /></Suspense>}
+        {success && <p role="status">{success}</p>}
+        <form onSubmit={handleSubmit}>
+          <label htmlFor="orbit-email">Email address</label>
+          <input id="orbit-email" type="email" name="email" autoComplete="email"
+            placeholder="you@email.com" value={formData.email} onChange={handleChange} required />
+          <label htmlFor="orbit-password">Password</label>
+          <div className="orbit-password">
+            <input id="orbit-password" type={visible ? 'text' : 'password'} name="password"
+              autoComplete="current-password" placeholder="Enter your password"
+              value={formData.password} onChange={handleChange} required />
+            <button type="button" aria-label={visible ? 'Hide password' : 'Show password'}
+              onClick={() => setVisible(!visible)}>
+              {visible ? <EyeOff size={21} /> : <Eye size={21} />}
+            </button>
           </div>
-
-          <div className="field-group">
-            <label>Password</label>
-            <div className="input-wrap">
-              <span className="input-icon">🔒</span>
-              <input
-                type="password"
-                name="password"
-                placeholder="Your password"
-                value={formData.password}
-                onChange={handleChange}
-                required
-              />
-            </div>
+          <div className="orbit-help">
+            <Link to="/forgot-password">Forgot password?</Link>
+            {services?.mail && <button type="button" disabled={loading} onClick={resend}>
+              Resend verification email
+            </button>}
           </div>
-
-          <div className="forgot-row">
-            {services?.mail && (
-              <button type="button" className="forgot-link" onClick={resend} disabled={loading}>
-                Resend verification email
-              </button>
-            )}
-            <Link to="/forgot-password" className="forgot-link">Forgot password?</Link>
-          </div>
-
-          {error && <div role="alert" className="auth-error">{error}</div>}
-
-          <button type="submit" className="auth-btn" disabled={loading}>
-            {loading ? <span className="btn-spinner" /> : "Sign In"}
+          {error && <p role="alert">{error}</p>}
+          <button type="submit" disabled={loading} className="orbit-submit">
+            {loading ? 'Please wait…' : 'Sign in'} <ArrowRight size={22} />
           </button>
         </form>
-
-        <p className="auth-switch">
-          Don't have an account?{" "}
-          <Link to="/register">Sign up free</Link>
-        </p>
+        <footer>Don’t have an account?{' '}
+          <Link to={artist ? '/register?role=artist' : '/register'}>
+            {artist ? 'Join as an artist' : 'Sign up free'}
+          </Link>
+        </footer>
       </div>
-    </div>
-  );
+    </section>
+  )
 }

@@ -1,7 +1,8 @@
 import { BASE } from '../config'
-import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import '../styles/Auth.css'
+import { useState, useEffect } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import RecoveryPanel from './RecoveryPanel'
+import { PasswordPair } from './AccountFields'
 
 export default function ResetPassword() {
   const navigate = useNavigate()
@@ -39,7 +40,6 @@ export default function ResetPassword() {
         setMessage('Password reset successfully! Redirecting to login...')
         setNewPassword('')
         setConfirmPassword('')
-        setTimeout(() => navigate('/login'), 3000)
       } else {
         setError(data.message || 'An error occurred. Please try again.')
       }
@@ -50,70 +50,17 @@ export default function ResetPassword() {
     }
   }
 
+  useEffect(() => {
+    if (!message) return
+    const timeout = setTimeout(() => navigate('/login', { replace: true }), 3000)
+    return () => clearTimeout(timeout)
+  }, [message, navigate])
+
   return (
-    <div className="auth-root">
-      <div className="auth-bg">
-        <div className="auth-orb orb1" />
-        <div className="auth-orb orb2" />
-        <div className="auth-orb orb3" />
-        {['♪', '♫', '♩', '♬', '♭', '♮'].map((note, i) => (
-          <span key={i} className={`auth-note note-${i}`}>{note}</span>
-        ))}
-      </div>
-
-      <div className="auth-card">
-        <Link to="/" className="auth-logo">
-          <span className="logo-dot" />
-          Synith <span>AI</span>
-        </Link>
-
-        <h1 className="auth-title">Reset Password</h1>
-        <p className="auth-subtitle">Choose a strong new password for your account.</p>
-
-        {error && <div className="auth-error">{error}</div>}
-        {message && <div className="auth-success">{message}</div>}
-
-        {!message && (
-          <form onSubmit={handleSubmit} className="auth-form">
-            <div className="field-group">
-              <label>New Password</label>
-              <div className="input-wrap">
-                <span className="input-icon">🔒</span>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={e => setNewPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="field-group">
-              <label>Confirm New Password</label>
-              <div className="input-wrap">
-                <span className="input-icon">🔒</span>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={e => setConfirmPassword(e.target.value)}
-                  placeholder="Repeat your new password"
-                  required
-                />
-              </div>
-            </div>
-
-            <button type="submit" className="auth-btn" disabled={loading}>
-              {loading ? <span className="btn-spinner" /> : 'Reset Password'}
-            </button>
-          </form>
-        )}
-
-        <p className="auth-switch" style={{ marginTop: message ? '1.5rem' : undefined }}>
-          Remembered it?{' '}
-          <Link to="/login">Back to Sign In</Link>
-        </p>
-      </div>
-    </div>
+    <RecoveryPanel reset message={message} loading={loading} onSubmit={handleSubmit}
+      disabled={Boolean(confirmPassword && newPassword !== confirmPassword)} error={error}>
+      <PasswordPair reset password={newPassword} confirm={confirmPassword}
+        onPassword={setNewPassword} onConfirm={setConfirmPassword} />
+    </RecoveryPanel>
   )
 }

@@ -123,6 +123,34 @@ router.post("/register", async (req, res) => {
 });
 
 // ─── LOGIN ────────────────────────────────────────────────────
+const google = require('../services/googleListener')
+router.get('/google/config', (_, res) => res.json({ clientId: google.clientId() }))
+router.post('/google', (req, res) => google.authenticate(req, res, signIn))
+
+function signIn(res, user) {
+  const token = jwt.sign(
+    { id: user.id, role: user.role },
+    process.env.JWT_SECRET,
+    { expiresIn: "7d" }
+  );
+
+  return res.status(200).json({
+    message: "Login successful.",
+    token,
+    user: {
+      id:           user.id,
+      username:     user.username,
+      email:        user.email,
+      role:         user.role,
+      isVerified:   user.isVerified,
+      artistStatus: user.artistStatus,
+      avatarPath:   user.avatarPath   || null,
+      bio:          user.bio          || null,
+      createdAt:    user.createdAt,
+    },
+  });
+}
+
 router.post("/login", async (req, res) => {
   const { email, password } = req.body;
 
@@ -150,27 +178,7 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    const token = jwt.sign(
-      { id: user.id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: "7d" }
-    );
-
-    return res.status(200).json({
-      message: "Login successful.",
-      token,
-      user: {
-        id:           user.id,
-        username:     user.username,
-        email:        user.email,
-        role:         user.role,
-        isVerified:   user.isVerified,
-        artistStatus: user.artistStatus,
-        avatarPath:   user.avatarPath   || null,
-        bio:          user.bio          || null,
-        createdAt:    user.createdAt,
-      },
-    });
+    return signIn(res, user)
   } catch (err) {
     console.error("─── LOGIN ERROR ───");
     console.error("Name:   ", err.name);

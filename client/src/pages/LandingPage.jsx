@@ -1,201 +1,80 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import Navbar from './Navbar'
-import '../styles/LandingPage.css'
+import { Link, useSearchParams } from 'react-router-dom'
+import { animate, stagger } from 'animejs'
+import { mountGlass } from './rubyGlass'
+import '../styles/RubyHero.css'
+import '../styles/OrbitLogin.css'
 
-const TYPEWRITER_TEXTS = [
-  'Listen to songs right now.',
-  'Discover artists you\'ll love.',
-  'Your mood, your playlist.',
-  'AI-powered music, just for you.',
-  'Stream. Vibe. Repeat.',
-]
+const moods = ['Calm', 'Focus', 'Energy', 'Dreamy']
 
-const MARQUEE_ITEMS = [
-  'Trending Now', 'Top Hits 2025', 'Chill Vibes', 'New Releases',
-  'Indie Picks', 'Hip Hop Bangers', 'K-Pop Charts', 'Acoustic Sessions',
-  'Late Night R&B', 'Lo-Fi Focus',
-]
-
-const MUSIC_NOTES = ['♪', '♫', '♩', '♬']
-
-// ─── Typewriter Hook ───────────────────────────────────────────
-function useTypewriter(texts) {
-  const [displayed, setDisplayed] = useState('')
-  const stateRef = useRef({ textIdx: 0, charIdx: 0, deleting: false })
+export default function LandingPage({ children, scene = 'home' }) {
+  const [params] = useSearchParams()
+  const artist = scene === 'register' && params.get('role') === 'artist'
+  const login = Boolean(children)
+  const [selected, select] = useState(1)
+  const canvas = useRef(null)
+  const glass = useRef(null)
 
   useEffect(() => {
-    let timeout
-
-    function tick() {
-      const { textIdx, charIdx, deleting } = stateRef.current
-      const current = texts[textIdx]
-
-      if (!deleting && charIdx <= current.length) {
-        setDisplayed(current.slice(0, charIdx))
-        stateRef.current.charIdx++
-        timeout = setTimeout(tick, 55)
-      } else if (!deleting && charIdx > current.length) {
-        timeout = setTimeout(() => {
-          stateRef.current.deleting = true
-          tick()
-        }, 1800)
-      } else if (deleting && charIdx >= 0) {
-        setDisplayed(current.slice(0, charIdx))
-        stateRef.current.charIdx--
-        timeout = setTimeout(tick, 28)
-      } else {
-        stateRef.current.deleting = false
-        stateRef.current.charIdx = 0
-        stateRef.current.textIdx = (textIdx + 1) % texts.length
-        timeout = setTimeout(tick, 400)
-      }
+    const scene = mountGlass(canvas.current)
+    glass.current = scene
+    const intro = !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      animate('.ruby-intro', {
+        opacity: [0, 1], y: [18, 0], delay: stagger(85),
+        duration: 740, ease: 'outQuart'
+      })
+    return () => {
+      if (intro) intro.revert()
+      scene.dispose()
     }
+  }, [])
 
-    tick()
-    return () => clearTimeout(timeout)
-  }, [texts])
-
-  return displayed
-}
-
-// ─── Main Component ────────────────────────────────────────────
-export default function LandingPage() {
-  const navigate = useNavigate()
-  const typed = useTypewriter(TYPEWRITER_TEXTS)
-
-  // Generate particles data once
-  const [particles] = useState(() =>
-    Array.from({ length: 22 }, (_, i) => ({
-      id: i,
-      size: Math.random() * 60 + 10,
-      left: Math.random() * 100,
-      duration: Math.random() * 12 + 8,
-      delay: Math.random() * 10,
-    }))
-  )
-
-  // Generate waveform bars data once
-  const [bars] = useState(() =>
-    Array.from({ length: 90 }, (_, i) => ({
-      id: i,
-      height: Math.random() * 55 + 10,
-      duration: Math.random() * 0.8 + 0.4,
-      delay: Math.random() * 1,
-    }))
-  )
-
-  // Double marquee items for seamless loop
-  const marqueeItems = [...MARQUEE_ITEMS, ...MARQUEE_ITEMS, ...MARQUEE_ITEMS, ...MARQUEE_ITEMS]
-
-  // Floating notes data
-  const notes = [
-    { id: 1, note: '♪', left: '15%', bottom: '20%', duration: '4s', delay: '0s' },
-    { id: 2, note: '♫', left: '30%', bottom: '30%', duration: '5.5s', delay: '1.5s' },
-    { id: 3, note: '♩', left: '70%', bottom: '15%', duration: '4.8s', delay: '0.8s' },
-    { id: 4, note: '♬', left: '55%', bottom: '40%', duration: '6s', delay: '2.2s' },
-  ]
+  useEffect(() => {
+    glass.current.setScene(scene, artist)
+  }, [scene, artist])
 
   return (
-    <>
-      {/* Animated background */}
-      <div className="hero-bg" />
-
-      {/* Floating particles */}
-      <div className="particles">
-        {particles.map(p => (
-          <div
-            key={p.id}
-            className="particle"
-            style={{
-              width: p.size,
-              height: p.size,
-              left: `${p.left}%`,
-              animationDuration: `${p.duration}s`,
-              animationDelay: `${p.delay}s`,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Floating music notes */}
-      {notes.map(n => (
-        <div
-          key={n.id}
-          className="music-note"
-          style={{
-            left: n.left,
-            bottom: n.bottom,
-            animationDuration: n.duration,
-            animationDelay: n.delay,
-          }}
-        >
-          {n.note}
-        </div>
-      ))}
-
-      {/* Bottom waveform decoration */}
-      <div className="waveform">
-        {bars.map(b => (
-          <div
-            key={b.id}
-            className="bar"
-            style={{
-              height: b.height,
-              animationDuration: `${b.duration}s`,
-              animationDelay: `${b.delay}s`,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Vinyl record decoration */}
-      <div className="vinyl" />
-
-      {/* ─── NAVBAR ─── */}
-      <Navbar />
-
-
-      {/* ─── HERO ─── */}
-      <section className="hero">
-        <div className="hero-eyebrow">Your personal music universe</div>
-
-        <h1 className="hero-title">
-          <span className="highlight">What music</span>
-          <br />
-          do you want to
-          <br />
-          listen today?
-        </h1>
-
-        <div className="hero-subtitle-wrap">
-          <div className="hero-subtitle">
-            <span>{typed}</span>
-            <span className="cursor" />
+    <main data-scene={scene} className={login ? 'ruby-page is-login' : 'ruby-page'}>
+      <div className="ruby-hero">
+        <nav aria-label="Main" className="ruby-nav">
+          <Link to="/" className="ruby-brand">
+            <img src="/synith-mark.svg" alt="" />Synith AI
+          </Link>
+          <div className="ruby-links" inert={login}>
+            <Link to="/discover">Discover</Link>
+            <Link to="/artists">For artists</Link>
+            <Link to="/plans">Plans</Link>
           </div>
-        </div>
-
-        <div className="hero-actions">
-          <button className="btn-primary" onClick={() => navigate('/Register')}>
-            ▶ Try Now
-          </button>
-          <button className="btn-secondary" onClick={() => navigate('/Register')}>
-            Explore Free
-          </button>
-        </div>
-
-        {/* Scrolling marquee */}
-        <div className="marquee-wrap">
-          <div className="marquee-track">
-            {marqueeItems.map((item, i) => (
-              <div className="marquee-item" key={i}>
-                <span className="marquee-dot" />
-                {item}
-              </div>
-            ))}
+          <div className="ruby-account" inert={login}>
+            <Link to="/login">Log in</Link>
+            <Link to="/register">Sign up</Link>
           </div>
+        </nav>
+        <header inert={login}>
+          <h1 className="ruby-intro">In your <em>element.</em></h1>
+          <p className="ruby-intro">Pick a mood. Let Synith AI build the playlist.</p>
+        </header>
+        <div className="ruby-stage">
+          <canvas ref={canvas} aria-hidden="true" />
+          <Link inert={login} className="ruby-start ruby-intro" to="/register">
+            <svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true">
+              <path fill="currentColor" d="M2 1L17 10 2 19Z" />
+            </svg>
+            Start listening
+          </Link>
         </div>
-      </section>
-    </>
+        <div inert={login} className="ruby-moods ruby-intro" role="group" aria-label="Choose a mood">
+          {moods.map((name, i) => (
+            <button key={name} aria-pressed={selected === i} onClick={() => {
+              select(i)
+              glass.current.setMood(i)
+            }}>
+              <span aria-hidden="true">0{i + 1}</span> {name}
+            </button>
+          ))}
+        </div>
+      </div>
+      {children}
+    </main>
   )
 }
