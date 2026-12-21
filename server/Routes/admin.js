@@ -34,7 +34,7 @@ router.get("/stats", async (req, res) => {
 
     // Subscription Stats
     const totalSubscribers = await User.count({ where: { subscriptionStatus: { [Op.ne]: "free" } } });
-    const activePremium    = await User.count({ where: { subscriptionStatus: "premium" } });
+    const activePremium    = await User.count({ where: { subscriptionStatus: "premium", subscriptionEndsAt: {[Op.gt]:new Date()} } });
     const estimatedRevenue = activePremium * 199;
 
     // Growth Data (last 6 months)

@@ -1452,6 +1452,30 @@ function AlbumsView({ albums, songs, isApproved, onRefresh, onPlay, currentSong,
 /* ════════════════════════════════════════════════════════
    ARTIST PROFILE  (mirrors listener profile layout)
 ════════════════════════════════════════════════════════ */
+function ArtistBilling() {
+  const [available, setAvailable] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const token = localStorage.getItem('token')
+  useEffect(() => {
+    const controller = new AbortController()
+    fetch(BASE + '/api/stripe/status', { signal:controller.signal,headers:{Authorization:'Bearer '+token} })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => setAvailable(data?.manageBilling))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [token])
+  async function openPortal() {
+    setBusy(true)
+    try {
+      const res = await fetch(BASE+'/api/stripe/portal',{method:'POST',headers:{Authorization:'Bearer '+token}})
+      if (!res.ok) throw new Error()
+      window.location.assign((await res.json()).url)
+    } catch { setError('Could not open billing. Please retry.'); setBusy(false) }
+  }
+  return available && <div><button className="btn btn-ghost" disabled={busy} onClick={openPortal}>Manage billing</button>{error && <p role="alert">{error}</p>}</div>
+}
+
 function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
 
   const fileRef = useRef()
@@ -1774,6 +1798,7 @@ function ArtistProfileView({ user, followerCount, onLogout, onProfileUpdate }) {
       </div>
 
       <div style={{ padding: '0 40px 48px' }}>
+        <ArtistBilling />
         <button className="btn btn-reject" onClick={onLogout}
           style={{ padding: '13px 32px', fontSize: 14, borderRadius: 12 }}>
           ← Log Out

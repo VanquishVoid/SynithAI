@@ -33,5 +33,7 @@ dist-ssr
 .local-check/
 .playwright-cli/
 server/uploads/
+client/test-results/
+client/playwright-report/
 server/stripe.exe
 .neon

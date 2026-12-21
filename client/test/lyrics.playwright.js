@@ -4,7 +4,7 @@ async page => {
   const origin = new URL(page.url())
   if (!['127.0.0.1', 'localhost'].includes(origin.hostname)) throw new Error('Use the local test app')
   await page.goto(new URL('/home', origin).href)
-  await page.getByRole('button', {name: /Browse/}).click()
+  await page.getByRole('button', {name: 'Discover',exact:true}).click()
   await page.locator('.song-card').nth(1).waitFor()
 
   const pattern = '**/api/songs/lyrics?*'

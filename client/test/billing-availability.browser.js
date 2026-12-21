@@ -17,6 +17,7 @@ async page => {
         if (billing === 'offline') return route.abort('failed')
         return route.fulfill({ json: { billing } })
       }
+      if (path === '/api/library/saved') return route.fulfill({json:{albums:[],playlists:[]}})
       if (path === '/api/stripe/status') return route.fulfill({ json: { status } })
       if (path === '/api/auth/notifications/wait') return route.fulfill({ status: 401, json: {} })
       if (path.startsWith('/api/stripe/')) payments++
@@ -25,8 +26,11 @@ async page => {
 
     const button = name => tab.getByRole('button', { name }).first()
     const upgrade = button(/Upgrade to Elite/)
-    await tab.goto('http://localhost:5173/home', { waitUntil: 'domcontentloaded' })
-    await button(/Subscription/).click()
+    const origin = new URL(page.url())
+    if (!['127.0.0.1','localhost'].includes(origin.hostname)) throw Error('Use the local test app')
+    await tab.goto(new URL('/home',origin).href, { waitUntil: 'domcontentloaded' })
+    await button(/My profile/).click()
+    await button(/Subscription & billing/).click()
     await button(/Billing unavailable/i).waitFor({ timeout: 3000 })
     billing = true
     await tab.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -35,7 +39,8 @@ async page => {
 
     billing = 'offline'
     await tab.reload({ waitUntil: 'domcontentloaded' })
-    await button(/Subscription/).click()
+    await button(/My profile/).click()
+    await button(/Subscription & billing/).click()
     await button(/Retry billing check/).waitFor({ timeout: 3000 })
     billing = true
     await button(/Retry billing check/).click()

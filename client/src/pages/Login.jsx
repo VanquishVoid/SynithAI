@@ -15,7 +15,7 @@ export default function Login() {
   const [artist, setArtist] = useState(searchParams.get('role') === 'artist')
   const [visible, setVisible] = useState(false)
   const [formData, setFormData] = useState({ email: "", password: "" });
-  const [error, setError] = useState("");
+  const [error, setError] = useState(searchParams.get('expired') === '1' ? 'Session expired. Please sign in again.' : '');
   const [success, setSuccess] = useState(searchParams.get("registered") === "true" ? "Account created! You can sign in now." : "");
   const [loading, setLoading] = useState(false);
 

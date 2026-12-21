@@ -1,3 +1,4 @@
+const hasElite = require('../services/elite')
 const partial = require('../catalog/partialRecording')
 const {serve, streamUrl, stream} = require('../media')
 // ─────────────────────────────────────────────────────────────
@@ -70,7 +71,7 @@ router.get("/approved", async (req, res) => {
 // ─── GET: Lyrics (Elite only) via lyrics.ovh ─────────────────
 router.get("/lyrics", async (req, res) => {
   const user = await User.findByPk(req.user.id).catch(() => null);
-  if (!user || user.subscriptionStatus !== "premium") {
+  if (!hasElite(user)) {
     return res.status(403).json({ message: "Lyrics are available for Elite members only.", code: "NOT_PREMIUM" });
   }
 
@@ -130,7 +131,7 @@ function usage(action) {
       const [status,data] = await sequelize.transaction(async transaction => {
         const user = await User.findByPk(req.user.id,{transaction,lock:true})
         if (!user) return [404,{message:'User not found.'}]
-        const premium = user.subscriptionStatus === 'premium'
+        const premium = hasElite(user)
         const now = new Date()
         const day = now.toISOString().slice(0,10)
         const hour = new Date(now).setUTCMinutes(0,0,0)
@@ -142,6 +143,10 @@ function usage(action) {
           user.skipsUsed = 0
           user.skipWindow = new Date(hour)
         }
+        // A skip and the next play share a single locked allowance check.
+        const skipping = action === 'skip' || (action === 'play' && req.body?.skip === true)
+        if (skipping && !premium && user.skipsUsed >= FREE_SKIP_LIMIT)
+          return [403,{message:'Hourly skip limit reached.',code:'SKIP_LIMIT',limit:FREE_SKIP_LIMIT}]
         let plays, audio
         if (action === 'play') {
           if (!premium && user.dailyPlays >= FREE_DAILY_LIMIT)
@@ -155,11 +160,7 @@ function usage(action) {
           audio = streamUrl(song.filePath)
           if (!premium) user.dailyPlays++
         }
-        if (action === 'skip' && !premium) {
-          if (user.skipsUsed >= FREE_SKIP_LIMIT)
-            return [403,{message:'Hourly skip limit reached.',code:'SKIP_LIMIT',limit:FREE_SKIP_LIMIT}]
-          user.skipsUsed++
-        }
+        if (skipping && !premium) user.skipsUsed++
         await user.save({transaction})
         const remaining = premium ? null : Math.max(0,FREE_SKIP_LIMIT-user.skipsUsed)
         return [200,{isPremium:premium, plays, streamUrl:audio, dailyPlays:premium?null:user.dailyPlays,

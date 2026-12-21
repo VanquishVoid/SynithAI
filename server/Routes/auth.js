@@ -1,3 +1,4 @@
+const hasElite = require('../services/elite')
 const {commitUploads, uploader} = require('../media')
 const express = require("express");
 const bcrypt  = require("bcryptjs");
@@ -192,10 +193,10 @@ router.post("/login", async (req, res) => {
 router.get("/me", verifyToken, async (req, res) => {
   try {
     const user = await User.findByPk(req.user.id, {
-      attributes: ["id", "username", "email", "role", "artistStatus", "avatarPath", "bio", "createdAt", "subscriptionStatus"]
+      attributes: ["id", "username", "email", "role", "artistStatus", "avatarPath", "bio", "createdAt", "subscriptionStatus", "subscriptionEndsAt", "isVerified"]
     });
     if (!user) return res.status(404).json({ message: "User not found." });
-    res.json(user);
+    res.json({...user.toJSON(),subscriptionStatus:hasElite(user) ? 'premium' : 'free'});
   } catch (err) {
     console.error("GET /me error:", err.message);
     res.status(500).json({ message: "Server error." });
@@ -325,7 +326,7 @@ router.put(
           avatarPath:         user.avatarPath         || null,
           bio:                user.bio                || null,
           createdAt:          user.createdAt,
-          subscriptionStatus: user.subscriptionStatus || null,
+          subscriptionStatus: hasElite(user) ? 'premium' : 'free',
         },
       });
     } catch (err) {
